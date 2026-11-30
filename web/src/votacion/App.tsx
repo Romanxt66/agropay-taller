@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { corto, encabezadoSalida, useCaso, type Actor } from '../comun/caso'
 import { FICHAS } from '../comun/fichas'
+import { eth } from '../format'
 import { Backdrop, Button, Card, Glass, Input, PageTitle } from './design/components'
 import { ConfirmDialog } from './design/Confirm'
 import { Select } from './design/Select'
@@ -12,6 +13,7 @@ interface Proceso {
   opciones: string[]
   abierto: boolean
   votos: number
+  presupuestoWei: string
   resultados: number[]
   marcas: { marca: string; opcion: number; txHash: string }[]
 }
@@ -19,6 +21,8 @@ interface Estado {
   contrato: string
   actores: Actor[]
   raiz: string
+  custodiaWei: string
+  recompensaWei: string
   censo: { indice: number; nombre: string; enCenso: boolean }[]
   procesos: Proceso[]
 }
@@ -36,6 +40,8 @@ export function App() {
   const [titulo, setTitulo] = useState('')
   const [opciones, setOpciones] = useState('Sí, No')
   const [confirmando, setConfirmando] = useState(false)
+  const [presupuesto, setPresupuesto] = useState('0,01')
+  const [aporte, setAporte] = useState('0,005')
 
   const proceso = estado?.procesos.find(p => p.id === elegido) ?? estado?.procesos[0]
   const seleccion = proceso && opcion < proceso.opciones.length ? opcion : 0
@@ -51,7 +57,7 @@ export function App() {
     e.preventDefault()
     const id = Math.max(0, ...(estado?.procesos.map(p => p.id) ?? [])) + 1
     const lista = opciones.split(',').map(o => o.trim()).filter(Boolean)
-    const r = await ejecutar('crear', { idProceso: id, titulo, opciones: lista, actor: quienCrea }, `Proceso ${id} creado`)
+    const r = await ejecutar('crear', { idProceso: id, titulo, opciones: lista, presupuestoEth: presupuesto, actor: quienCrea }, `Proceso ${id} creado y financiado`)
     if (r) {
       setElegido(id)
       setOpcion(0)
@@ -133,6 +139,9 @@ export function App() {
                   <p className="cr-muted body">
                     {proceso.votos} {proceso.votos === 1 ? 'voto contado' : 'votos contados'} en la cadena
                   </p>
+                  <p className="caption cr-muted">
+                    Presupuesto {eth(proceso.presupuestoWei)} · {eth(estado.recompensaWei)} por cada voto entregado. Quien vota no paga
+                  </p>
                   <div className="urna-barras">
                     {proceso.opciones.map((nombre, i) => (
                       <div key={`${proceso.id}-${nombre}-${i}`} className="urna-barra-fila">
@@ -175,6 +184,27 @@ export function App() {
                 </Card>
               </div>
 
+              <Card title="Pagos en ETH" action={<span className="cr-badge">{eth(estado.custodiaWei)} en el contrato</span>}>
+                <div role="list" aria-label="Pagos por actor">
+                  {estado.actores.map(a => (
+                    <div key={a.clave} role="listitem" className="cr-row-split">
+                      <div>
+                        <div className="body">{a.nombre}</div>
+                        <div className="caption cr-muted">En cartera {eth(a.balanceWei)}</div>
+                      </div>
+                      <span className="amount-sm">Por cobrar {eth(a.pendienteWei)}</span>
+                      <Button
+                        disabled={ocupado}
+                        aria-label={`Retirar el pago de ${a.nombre}`}
+                        onClick={() => void ejecutar<{ txHash: string; montoWei: string }>('retirar', { actor: a.clave }, 'Pago retirado', r => ({ titulo: `${a.nombre} retiró ${eth(r.montoWei)}` }))}
+                      >
+                        Retirar
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
               <Card title="Marcas contra repetición">
                 {proceso.marcas.length === 0 ? (
                   <p className="cr-empty">Aún no hay votos. Cada voto deja una marca única, sin nombre ni dirección de la persona.</p>
@@ -193,8 +223,12 @@ export function App() {
               </Card>
 
               <div className="cr-grid-cols">
-                <Card title="Cerrar el proceso">
+                <Card title="Financiar o cerrar">
                   <div className="urna-form">
+                    <Input label="Aporte al presupuesto (ETH)" value={aporte} inputMode="decimal" onChange={e => setAporte(e.target.value)} />
+                    <Button disabled={ocupado} onClick={() => void ejecutar('financiar', { idProceso: proceso.id, montoEth: aporte, actor: quienCierra }, `Proceso ${proceso.id} financiado con ${aporte} ETH`)}>
+                      Financiar proceso {proceso.id}
+                    </Button>
                     {quien('quien-cierra', quienCierra, setQuienCierra)}
                     <Button disabled={ocupado} onClick={() => void ejecutar('cerrar', { idProceso: proceso.id, actor: quienCierra }, `Proceso ${proceso.id} cerrado`)}>
                       Cerrar proceso {proceso.id}
@@ -205,6 +239,7 @@ export function App() {
                   <form className="urna-form" onSubmit={e => void crear(e)}>
                     <Input label="Título" value={titulo} maxLength={80} required onChange={e => setTitulo(e.target.value)} />
                     <Input label="Opciones separadas por comas (2 a 5)" value={opciones} required onChange={e => setOpciones(e.target.value)} />
+                    <Input label="Presupuesto en ETH" value={presupuesto} inputMode="decimal" required onChange={e => setPresupuesto(e.target.value)} />
                     {quien('quien-crea', quienCrea, setQuienCrea)}
                     <Button type="submit" icon="plus" disabled={ocupado}>
                       Crear proceso

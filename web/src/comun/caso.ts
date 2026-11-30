@@ -5,6 +5,8 @@ export interface Actor {
   clave: string
   nombre: string
   direccion: string
+  balanceWei: string
+  pendienteWei: string
 }
 
 /** Resultado de una llamada a un contrato: confirmada o revertida con el nombre del error. */

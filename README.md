@@ -10,6 +10,17 @@ Cuatro casos con contratos inteligentes sobre una red local de práctica. Cada p
 | `/votacion/` | `Votacion`: prueba de pertenencia (Merkle y firma), un voto por identidad y proceso | Cristal |
 | `/agropay/` | `GarantiaAgroPay`: garantía y pago a productores (taller original) | BUStra |
 
+## Pagos en ETH (red de práctica)
+
+| Caso | Quién paga | Quién cobra |
+|---|---|---|
+| Cadena de frío | El hospital deja precio y flete en custodia | Laboratorio y transportista al recibir; en cuarentena se reembolsa al hospital |
+| Miel | La cooperativa paga el análisis (0,05 ETH) y el comprador el certificado | Laboratorio y cooperativa |
+| Votación | El organizador financia cada proceso | Quien entrega cada voto (0,001 ETH); el sobrante vuelve al organizador. Quien vota no paga |
+| AgroPay | El comprador deposita la garantía | El productor |
+
+Todos cobran por retiro (`retirar`), con el saldo puesto en cero antes de transferir. No se usa Ethereum real.
+
 **Límites que importan:** la cadena de frío no prueba que la sonda estuviera bien ubicada; los umbrales de la miel
 no certifican un alimento; la votación **no es de conocimiento cero** (quien administre las llaves del censo puede
 relacionar marcas con personas) y no resuelve la coerción. Las llaves de actores y votantes viven en el servidor

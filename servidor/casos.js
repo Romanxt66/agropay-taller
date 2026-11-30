@@ -3,10 +3,11 @@
 
 const MAX_REGISTROS = 20;
 const ESTADOS_FRIO = ['Sin registrar', 'En laboratorio', 'En tránsito', 'Recibido', 'En cuarentena'];
+const PAGOS_FRIO = ['Sin pagar', 'En custodia', 'Liberado', 'Reembolsado'];
 const REGLAS_MIEL = ['Humedad', 'HMF', 'Delta de carbono'];
 const VOTANTES = 6;
 
-function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
+function crearCasos({ ethers, cuentas, fabrica, ErrorServicio, leerEth }) {
   const [labFrio, transportista, hospital, sonda, cooperativa, labMiel, comprador, organizador, externo] = cuentas;
   const ahora = () => new Date().toISOString();
 
@@ -32,8 +33,29 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
     return mapa[clave].cuenta;
   }
 
-  const describirActores = mapa =>
-    Object.entries(mapa).map(([clave, a]) => ({ clave, nombre: a.nombre, direccion: a.cuenta.address }));
+  /** Cada actor con su saldo en la cartera y lo que el contrato le debe. */
+  const describirActores = (mapa, contrato) =>
+    Promise.all(
+      Object.entries(mapa).map(async ([clave, a]) => ({
+        clave,
+        nombre: a.nombre,
+        direccion: a.cuenta.address,
+        balanceWei: (await ethers.provider.getBalance(a.cuenta.address)).toString(),
+        pendienteWei: (await contrato.saldoPendiente(a.cuenta.address)).toString(),
+      })),
+    );
+
+  const custodiaDe = async contrato => (await ethers.provider.getBalance(await contrato.getAddress())).toString();
+
+  /** Monto escrito por la persona; sin él se usa el exacto que pide el contrato. */
+  const montoO = (valor, exacto, nombre) => (valor === undefined ? exacto : leerEth(valor, nombre));
+
+  /** Cobro: cada actor retira del contrato lo que le deben. */
+  async function retirarDe(contrato, mapa, actor) {
+    const cuenta = actorDe(mapa, actor);
+    const monto = await contrato.saldoPendiente(cuenta.address);
+    return { txHash: await enviar(contrato.connect(cuenta).retirar()), montoWei: monto.toString() };
+  }
 
   const enviar = async promesa => (await (await promesa).wait()).hash;
 
@@ -58,10 +80,12 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
   };
 
   const accionesFrio = {
-    async registrar({ idLote, actor = 'laboratorio' }) {
+    async registrar({ idLote, precioEth = '1', fleteEth = '0.1', actor = 'laboratorio' }) {
       const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
+      const precio = leerEth(precioEth, 'El precio del lote');
+      const flete = leerEth(fleteEth, 'El flete');
       if (frio.lotes.size >= MAX_REGISTROS && !frio.lotes.has(id)) throw falla('Se alcanzó el máximo de lotes. Reinicia el caso.', 409);
-      const txHash = await enviar(frio.contrato.connect(actorDe(actoresFrio, actor)).registrarLote(id));
+      const txHash = await enviar(frio.contrato.connect(actorDe(actoresFrio, actor)).registrarLote(id, precio, flete));
       frio.lotes.set(id, { id, historial: [], ultimoPaquete: null, despachado: false });
       return { txHash };
     },
@@ -99,6 +123,15 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
       return { txHash, cuarentena };
     },
 
+    async pagar({ idLote, montoEth, actor = 'hospital' }) {
+      const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
+      const lote = await frio.contrato.lotes(id);
+      const value = montoO(montoEth, lote.precio + lote.flete, 'El pago');
+      return { txHash: await enviar(frio.contrato.connect(actorDe(actoresFrio, actor)).pagar(id, { value })) };
+    },
+
+    retirar: ({ actor }) => retirarDe(frio.contrato, actoresFrio, actor),
+
     async despachar({ idLote, actor = 'transportista' }) {
       const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
       const txHash = await enviar(frio.contrato.connect(actorDe(actoresFrio, actor)).despachar(id));
@@ -124,13 +157,18 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
           lecturas: Number(c.lecturas),
           ultimaTemperatura: Number(c.lecturas) ? Number(c.ultimaTemperatura) / 10 : null,
           historial: l.historial,
+          pago: Number(c.pago),
+          pagoNombre: PAGOS_FRIO[Number(c.pago)],
+          precioWei: c.precio.toString(),
+          fleteWei: c.flete.toString(),
           despachado: l.despachado,
         };
       }),
     );
     return {
       contrato: await frio.contrato.getAddress(),
-      actores: describirActores(actoresFrio),
+      actores: await describirActores(actoresFrio, frio.contrato),
+      custodiaWei: await custodiaDe(frio.contrato),
       sonda: sonda.address,
       limites: { minima: 2, maxima: 8 },
       lotes,
@@ -155,10 +193,12 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
   const huellaDe = informe => ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(informe)));
 
   const accionesMiel = {
-    async registrar({ idLote, actor = 'cooperativa' }) {
+    async registrar({ idLote, precioEth = '0.5', tarifaEth, actor = 'cooperativa' }) {
       const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
+      const precio = leerEth(precioEth, 'El precio del certificado');
+      const value = montoO(tarifaEth, await miel.contrato.TARIFA_ANALISIS(), 'La tarifa del análisis');
       if (miel.lotes.size >= MAX_REGISTROS && !miel.lotes.has(id)) throw falla('Se alcanzó el máximo de lotes. Reinicia el caso.', 409);
-      const txHash = await enviar(miel.contrato.connect(actorDe(actoresMiel, actor)).registrarLote(id));
+      const txHash = await enviar(miel.contrato.connect(actorDe(actoresMiel, actor)).registrarLote(id, precio, { value }));
       miel.lotes.set(id, { id, informe: null });
       return { txHash };
     },
@@ -182,10 +222,18 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
       return { txHash };
     },
 
-    async adquirir({ idLote, actor = 'comprador' }) {
+    async adquirir({ idLote, montoEth, actor = 'comprador' }) {
       const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
-      return { txHash: await enviar(miel.contrato.connect(actorDe(actoresMiel, actor)).adquirir(id)) };
+      const value = montoO(montoEth, (await miel.contrato.lotes(id)).precio, 'El pago');
+      return { txHash: await enviar(miel.contrato.connect(actorDe(actoresMiel, actor)).adquirir(id, { value })) };
     },
+
+    async cancelar({ idLote, actor = 'cooperativa' }) {
+      const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
+      return { txHash: await enviar(miel.contrato.connect(actorDe(actoresMiel, actor)).cancelarAnalisis(id)) };
+    },
+
+    retirar: ({ actor }) => retirarDe(miel.contrato, actoresMiel, actor),
 
     async verificar({ idLote, alterar = false }) {
       const id = entero(idLote, 'El número de lote', 1, 1_000_000_000);
@@ -210,12 +258,16 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
           huella: c.dictaminado ? c.huellaInforme : null,
           comprador: c.comprador === ethers.ZeroAddress ? null : c.comprador,
           informe: l.informe,
+          precioWei: c.precio.toString(),
+          cancelado: c.cancelado,
         };
       }),
     );
     return {
       contrato: await miel.contrato.getAddress(),
-      actores: describirActores(actoresMiel),
+      actores: await describirActores(actoresMiel, miel.contrato),
+      custodiaWei: await custodiaDe(miel.contrato),
+      tarifaWei: (await miel.contrato.TARIFA_ANALISIS()).toString(),
       limites: { humedadMaxima: 20, hmfMaximo: 40, deltaMaximo: -24.5 },
       lotes,
     };
@@ -224,7 +276,7 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
   // =================================================================================== Votación
   const actoresVoto = {
     organizador: { nombre: 'Organizador', cuenta: organizador },
-    observador: { nombre: 'Observador', cuenta: externo },
+    observador: { nombre: 'Observador que entrega votos', cuenta: externo },
   };
   let voto;
 
@@ -260,11 +312,11 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
     const llaves = Array.from({ length: VOTANTES + 1 }, () => ethers.Wallet.createRandom());
     const arbol = arbolDe(llaves.slice(0, VOTANTES).map(l => hojaDe(l.address)));
     voto = { contrato, llaves, arbol, procesos: new Map() };
-    await crearProceso(1, 'Cambiar el horario de la asamblea', ['Sí', 'No', 'En blanco'], organizador);
+    await crearProceso(1, 'Cambiar el horario de la asamblea', ['Sí', 'No', 'En blanco'], organizador, ethers.parseEther('0.01'));
   }
 
-  async function crearProceso(id, titulo, opciones, cuenta) {
-    const txHash = await enviar(voto.contrato.connect(cuenta).crearProceso(id, voto.arbol.raiz, opciones.length));
+  async function crearProceso(id, titulo, opciones, cuenta, presupuesto) {
+    const txHash = await enviar(voto.contrato.connect(cuenta).crearProceso(id, voto.arbol.raiz, opciones.length, { value: presupuesto }));
     voto.procesos.set(id, { id, titulo, opciones, marcas: [] });
     return txHash;
   }
@@ -276,14 +328,23 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
   };
 
   const accionesVoto = {
-    async crear({ idProceso, titulo, opciones, actor = 'organizador' }) {
+    async crear({ idProceso, titulo, opciones, presupuestoEth = '0.01', actor = 'organizador' }) {
       const id = entero(idProceso, 'El número de proceso', 1, 1_000_000_000);
       if (voto.procesos.size >= MAX_REGISTROS && !voto.procesos.has(id)) throw falla('Se alcanzó el máximo de procesos. Reinicia el caso.', 409);
       const nombre = texto(titulo, 'El título', 80);
       if (!Array.isArray(opciones) || opciones.length < 2 || opciones.length > 5) throw falla('Escribe entre 2 y 5 opciones.');
       const lista = opciones.map(o => texto(o, 'Cada opción', 40));
-      return { txHash: await crearProceso(id, nombre, lista, actorDe(actoresVoto, actor)) };
+      const presupuesto = leerEth(presupuestoEth, 'El presupuesto');
+      return { txHash: await crearProceso(id, nombre, lista, actorDe(actoresVoto, actor), presupuesto) };
     },
+
+    async financiar({ idProceso, montoEth, actor = 'organizador' }) {
+      const id = entero(idProceso, 'El número de proceso', 1, 1_000_000_000);
+      const value = leerEth(montoEth, 'El monto');
+      return { txHash: await enviar(voto.contrato.connect(actorDe(actoresVoto, actor)).financiar(id, { value })) };
+    },
+
+    retirar: ({ actor }) => retirarDe(voto.contrato, actoresVoto, actor),
 
     async votar({ idProceso, votante, opcion, prueba = 'normal' }) {
       const id = entero(idProceso, 'El número de proceso', 1, 1_000_000_000);
@@ -317,13 +378,16 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
           ...p,
           abierto: c.abierto,
           votos: Number(c.votos),
+          presupuestoWei: c.presupuesto.toString(),
           resultados: (await voto.contrato.resultados(p.id)).map(Number),
         };
       }),
     );
     return {
       contrato: await voto.contrato.getAddress(),
-      actores: describirActores(actoresVoto),
+      actores: await describirActores(actoresVoto, voto.contrato),
+      custodiaWei: await custodiaDe(voto.contrato),
+      recompensaWei: (await voto.contrato.RECOMPENSA()).toString(),
       raiz: voto.arbol.raiz,
       // Fuera de la cadena: nombres de ejemplo. La cadena solo conoce la raíz
       censo: [
@@ -367,7 +431,17 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
     OpcionesInvalidas: 'El proceso necesita entre 2 y 10 opciones.',
     NoPerteneceAlGrupo: 'La prueba no demuestra pertenencia al grupo de votantes (o el voto cambió después de firmar).',
     YaVoto: 'Esa identidad ya votó en este proceso.',
+    MontoInvalido: 'El monto debe ser mayor que cero.',
+    MontoIncorrecto: 'El pago no es el exacto que pide el contrato',
+    SinSaldoPendiente: 'Esa cuenta no tiene pagos pendientes de retiro.',
+    FalloTransferencia: 'El destinatario rechazó el pago. El saldo sigue pendiente.',
+    PagoPendiente: 'El lote no sale mientras el hospital no deje el pago en custodia.',
+    LoteYaPagado: 'Ese lote ya tiene su pago.',
+    AnalisisCancelado: 'El análisis de ese lote fue cancelado.',
+    SinPresupuesto: 'El proceso no tiene presupuesto para pagar la entrega. El organizador debe financiarlo.',
   };
+
+  const enEth = wei => `${ethers.formatEther(wei).replace(/\.0$/, '').replace('.', ',')} ETH`;
 
   function buscar(caso) {
     if (!Object.hasOwn(casos, caso)) throw falla('Ese caso no existe.', 404);
@@ -393,15 +467,22 @@ function crearCasos({ ethers, cuentas, fabrica, ErrorServicio }) {
       } catch (error) {
         // Reversión del contrato: se traduce con la interfaz del contrato que la lanzó
         const datos = error?.data ?? error?.info?.error?.data;
-        let nombre = error?.revert?.name;
-        if (!nombre && typeof datos === 'string') {
+        let revertido = error?.revert;
+        if (!revertido && typeof datos === 'string') {
           try {
-            nombre = contrato().interface.parseError(datos)?.name;
+            revertido = contrato().interface.parseError(datos);
           } catch {
-            nombre = undefined;
+            revertido = undefined;
           }
         }
-        if (nombre && Object.hasOwn(MENSAJES, nombre)) throw new ErrorServicio(409, MENSAJES[nombre], nombre, nombre);
+        const nombre = revertido?.name;
+        if (nombre && Object.hasOwn(MENSAJES, nombre)) {
+          const mensaje =
+            nombre === 'MontoIncorrecto'
+              ? `${MENSAJES[nombre]}: se esperaban ${enEth(revertido.args[0])} y llegaron ${enEth(revertido.args[1])}.`
+              : MENSAJES[nombre];
+          throw new ErrorServicio(409, mensaje, nombre, nombre);
+        }
         throw error;
       }
     },

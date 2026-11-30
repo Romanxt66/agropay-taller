@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { corto, decimal, encabezadoSalida, hora, useCaso, type Actor } from '../comun/caso'
 import { FICHAS } from '../comun/fichas'
+import { eth } from '../format'
 import { Grafica } from './Grafica'
 
 interface Lectura {
@@ -18,11 +19,16 @@ interface Lote {
   ultimaTemperatura: number | null
   historial: Lectura[]
   despachado: boolean
+  pago: number
+  pagoNombre: string
+  precioWei: string
+  fleteWei: string
 }
 interface Estado {
   contrato: string
   actores: Actor[]
   sonda: string
+  custodiaWei: string
   limites: { minima: number; maxima: number }
   lotes: Lote[]
   alertas: { idLote: number; texto: string; fecha: string }[]
@@ -55,6 +61,10 @@ export function App() {
   const [quienDespacha, setQuienDespacha] = useState('transportista')
   const [quienRecibe, setQuienRecibe] = useState('hospital')
   const [confirmando, setConfirmando] = useState(false)
+  const [precio, setPrecio] = useState('1')
+  const [flete, setFlete] = useState('0,1')
+  const [monto, setMonto] = useState('')
+  const [quienPaga, setQuienPaga] = useState('hospital')
 
   const lote = estado?.lotes.find(l => l.id === elegido) ?? estado?.lotes.at(-1)
   // Hasta dónde llegó el lote en la custodia; en cuarentena se queda donde estaba
@@ -63,7 +73,7 @@ export function App() {
   const registrar = async (e: FormEvent) => {
     e.preventDefault()
     const id = Number(nuevo)
-    const r = await ejecutar('registrar', { idLote: id, actor: quienRegistra }, `Lote ${id} registrado`)
+    const r = await ejecutar('registrar', { idLote: id, precioEth: precio, fleteEth: flete, actor: quienRegistra }, `Lote ${id} registrado`)
     if (r) {
       setElegido(id)
       setNuevo(String(id + 1))
@@ -150,6 +160,14 @@ export function App() {
                   <span>Número de lote</span>
                   <input id="nuevo" type="number" min={1} value={nuevo} onChange={e => setNuevo(e.target.value)} />
                 </label>
+                <label className="campo" htmlFor="precio">
+                  <span>Precio para el laboratorio (ETH)</span>
+                  <input id="precio" inputMode="decimal" value={precio} onChange={e => setPrecio(e.target.value)} />
+                </label>
+                <label className="campo" htmlFor="flete">
+                  <span>Flete para el transportista (ETH)</span>
+                  <input id="flete" inputMode="decimal" value={flete} onChange={e => setFlete(e.target.value)} />
+                </label>
                 <Quien id="quien-registra" actores={estado.actores} valor={quienRegistra} onCambio={setQuienRegistra} />
                 <button className="boton primario" type="submit" disabled={ocupado}>
                   Registrar lote
@@ -178,6 +196,11 @@ export function App() {
                   <div>
                     <h2>{lote ? `Lote ${lote.id}` : 'Registra un lote para empezar'}</h2>
                     <p className={lote?.estado === 4 ? 'alerta' : 'tenue'}>{lote?.estadoNombre ?? 'Sin lote'}</p>
+                    {lote && (
+                      <p className="tenue">
+                        Pago: {lote.pagoNombre.toLowerCase()} · {eth(lote.precioWei)} más {eth(lote.fleteWei)} de flete
+                      </p>
+                    )}
                   </div>
                   <div className={`cifra ${lote?.estado === 4 ? 'alerta' : ''}`}>
                     {lote?.ultimaTemperatura != null ? `${decimal(lote.ultimaTemperatura, 1)} °C` : '— °C'}
@@ -220,7 +243,26 @@ export function App() {
                 </section>
 
                 <section className="tarjeta">
-                  <h2>Custodia</h2>
+                  <h2>Pago y custodia</h2>
+                  <label className="campo" htmlFor="monto">
+                    <span>Pago del hospital (ETH)</span>
+                    <input
+                      id="monto"
+                      inputMode="decimal"
+                      value={monto}
+                      placeholder={lote ? `Exacto: ${eth((BigInt(lote.precioWei) + BigInt(lote.fleteWei)).toString())}` : ''}
+                      onChange={e => setMonto(e.target.value)}
+                    />
+                  </label>
+                  <Quien id="quien-paga" actores={estado.actores} valor={quienPaga} onCambio={setQuienPaga} />
+                  <button
+                    className="boton primario"
+                    type="button"
+                    disabled={ocupado || !lote}
+                    onClick={() => lote && void ejecutar('pagar', { idLote: lote.id, montoEth: monto.trim() || undefined, actor: quienPaga }, `Pago del lote ${lote.id} en custodia`)}
+                  >
+                    Pagar en custodia
+                  </button>
                   <Quien id="quien-despacha" actores={estado.actores} valor={quienDespacha} onCambio={setQuienDespacha} />
                   <button className="boton" type="button" disabled={ocupado || !lote} onClick={() => lote && void ejecutar('despachar', { idLote: lote.id, actor: quienDespacha }, `Lote ${lote.id} despachado`)}>
                     Despachar lote
@@ -231,6 +273,51 @@ export function App() {
                   </button>
                 </section>
               </div>
+
+              <section className="tarjeta">
+                <div className="cabeza">
+                  <div>
+                    <h2>Pagos en ETH</h2>
+                    <p className="tenue">Cada actor retira lo que el contrato le debe</p>
+                  </div>
+                  <div className="cifra">
+                    {eth(estado.custodiaWei)}
+                    <span className="tenue">dentro del contrato</span>
+                  </div>
+                </div>
+                <div className="envoltura">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Actor</th>
+                        <th className="num">En cartera</th>
+                        <th className="num">Por cobrar</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {estado.actores.map(a => (
+                        <tr key={a.clave}>
+                          <td>{a.nombre}</td>
+                          <td className="num tenue">{eth(a.balanceWei)}</td>
+                          <td className="num">{eth(a.pendienteWei)}</td>
+                          <td className="num">
+                            <button
+                              className="boton"
+                              type="button"
+                              disabled={ocupado}
+                              aria-label={`Retirar el pago de ${a.nombre}`}
+                              onClick={() => void ejecutar<{ txHash: string; montoWei: string }>('retirar', { actor: a.clave }, 'Pago retirado', r => ({ titulo: `${a.nombre} retiró ${eth(r.montoWei)}` }))}
+                            >
+                              Retirar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
               <section className="tarjeta">
                 <h2>Historial y alertas</h2>

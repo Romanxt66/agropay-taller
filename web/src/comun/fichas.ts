@@ -9,6 +9,7 @@ export interface Ficha {
   dentro: string
   fuera: string
   limite: string
+  pago: string
 }
 
 export const FICHAS: Ficha[] = [
@@ -22,6 +23,7 @@ export const FICHAS: Ficha[] = [
     dentro: 'Estado del lote y lecturas firmadas',
     fuera: 'Historial detallado, reportes y alertas',
     limite: 'No sustituye la vigilancia sanitaria ni prueba que la sonda estaba bien ubicada.',
+    pago: 'El hospital deja el pago en custodia: cobran laboratorio y transportista, o se le reembolsa',
   },
   {
     id: 'miel',
@@ -33,6 +35,7 @@ export const FICHAS: Ficha[] = [
     dentro: 'Dictamen y certificado del lote',
     fuera: 'Informe completo del laboratorio',
     limite: 'Los umbrales del ejercicio no certifican la calidad de un alimento.',
+    pago: 'La cooperativa paga el análisis (0,05 ETH) y el comprador paga el certificado',
   },
   {
     id: 'votacion',
@@ -44,6 +47,7 @@ export const FICHAS: Ficha[] = [
     dentro: 'Prueba verificada, marca contra repetición y conteo',
     fuera: 'Censo y datos personales de los votantes',
     limite: 'No resuelve la coerción ni todos los requisitos de una elección pública.',
+    pago: 'El organizador paga 0,001 ETH a quien entrega cada voto. Quien vota no paga',
   },
   {
     id: 'agropay',
@@ -55,5 +59,6 @@ export const FICHAS: Ficha[] = [
     dentro: 'Garantía, saldos y lotes pagados',
     fuera: 'Lecturas firmadas y proyección de eventos',
     limite: 'Red de práctica: los fondos no tienen valor monetario.',
+    pago: 'El comprador deja la garantía y el productor retira su pago',
   },
 ]

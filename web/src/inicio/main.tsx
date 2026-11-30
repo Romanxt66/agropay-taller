@@ -35,6 +35,8 @@ function Inicio() {
               <dd>{f.actores}</dd>
               <dt>Dato externo y regla</dt>
               <dd>{f.regla}</dd>
+              <dt>Pago en ETH</dt>
+              <dd>{f.pago}</dd>
               <dt>Dentro de la cadena</dt>
               <dd>{f.dentro}</dd>
               <dt>Fuera de la cadena</dt>

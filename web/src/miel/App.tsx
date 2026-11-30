@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { corto, decimal, encabezadoSalida, useCaso, type Actor } from '../comun/caso'
 import { FICHAS } from '../comun/fichas'
+import { eth } from '../format'
 import { Dialogo } from '../ui'
 
 interface Informe {
@@ -19,10 +20,14 @@ interface Lote {
   huella: string | null
   comprador: string | null
   informe: Informe | null
+  precioWei: string
+  cancelado: boolean
 }
 interface Estado {
   contrato: string
   actores: Actor[]
+  custodiaWei: string
+  tarifaWei: string
   limites: { humedadMaxima: number; hmfMaximo: number; deltaMaximo: number }
   lotes: Lote[]
 }
@@ -83,6 +88,8 @@ export function App() {
   const [quienCompra, setQuienCompra] = useState('comprador')
   const [verificacion, setVerificacion] = useState<{ id: number; coincide: boolean; alterado: boolean; informe: Informe } | null>(null)
   const [confirmando, setConfirmando] = useState(false)
+  const [precio, setPrecio] = useState('0,5')
+  const [monto, setMonto] = useState('')
 
   const lote = estado?.lotes.find(l => l.id === elegido) ?? estado?.lotes.at(-1)
   const rechazado = !!lote?.dictaminado && !lote.aprobado
@@ -92,7 +99,7 @@ export function App() {
   const registrar = async (e: FormEvent) => {
     e.preventDefault()
     const id = Number(nuevo)
-    const r = await ejecutar('registrar', { idLote: id, actor: quienRegistra }, `Lote ${id} registrado`)
+    const r = await ejecutar('registrar', { idLote: id, precioEth: precio, actor: quienRegistra }, `Lote ${id} registrado`)
     if (r) {
       setElegido(id)
       setNuevo(String(id + 1))
@@ -175,10 +182,15 @@ export function App() {
                   <label htmlFor="nuevo">Número de lote</label>
                   <input id="nuevo" type="number" min={1} value={nuevo} onChange={e => setNuevo(e.target.value)} />
                 </div>
+                <div className="campo">
+                  <label htmlFor="precio">Precio del certificado (ETH)</label>
+                  <input id="precio" inputMode="decimal" value={precio} onChange={e => setPrecio(e.target.value)} />
+                </div>
                 <Quien id="quien-registra" actores={estado.actores} valor={quienRegistra} onCambio={setQuienRegistra} />
                 <button className="btn btn-lleno" type="submit" disabled={ocupado}>
-                  Registrar lote
+                  Registrar y pagar {eth(estado.tarifaWei)}
                 </button>
+                <p className="meta">La tarifa del análisis queda en custodia para el laboratorio</p>
               </form>
 
               <section className="tarjeta color-2">
@@ -199,14 +211,21 @@ export function App() {
                 <button className="btn btn-lleno" type="button" disabled={ocupado || !lote} onClick={() => lote && void ejecutar('dictaminar', { idLote: lote.id, humedad, hmf, delta, actor: quienDictamina }, `Dictamen del lote ${lote.id} emitido`)}>
                   Emitir dictamen
                 </button>
+                <button className="btn btn-chico" type="button" disabled={ocupado || !lote} onClick={() => lote && void ejecutar('cancelar', { idLote: lote.id, actor: quienRegistra }, `Análisis del lote ${lote.id} cancelado, tarifa por devolver`)}>
+                  Cancelar análisis
+                </button>
               </section>
 
               <section className="tarjeta color-4">
                 <h3>3. Adquirir</h3>
                 <p>El comprador solo puede adquirir un certificado aprobado, y una sola vez</p>
+                <div className="campo">
+                  <label htmlFor="monto">Pago (ETH)</label>
+                  <input id="monto" inputMode="decimal" value={monto} placeholder={lote ? `Exacto: ${eth(lote.precioWei)}` : ''} onChange={e => setMonto(e.target.value)} />
+                </div>
                 <Quien id="quien-compra" actores={estado.actores} valor={quienCompra} onCambio={setQuienCompra} />
-                <button className="btn btn-lleno" type="button" disabled={ocupado || !lote} onClick={() => lote && void ejecutar('adquirir', { idLote: lote.id, actor: quienCompra }, `Certificado del lote ${lote.id} adquirido`)}>
-                  Adquirir certificado
+                <button className="btn btn-lleno" type="button" disabled={ocupado || !lote} onClick={() => lote && void ejecutar('adquirir', { idLote: lote.id, montoEth: monto.trim() || undefined, actor: quienCompra }, `Certificado del lote ${lote.id} pagado y adquirido`)}>
+                  Pagar y adquirir
                 </button>
               </section>
             </div>
@@ -227,7 +246,7 @@ export function App() {
                 <div className="filtros">
                   {estado.lotes.map(l => (
                     <button key={l.id} type="button" aria-pressed={l.id === lote?.id} onClick={() => setElegido(l.id)}>
-                      Lote {l.id} · {!l.dictaminado ? 'sin dictamen' : l.aprobado ? 'aprobado' : 'rechazado'}
+                      Lote {l.id} · {l.cancelado ? 'cancelado' : !l.dictaminado ? 'sin dictamen' : l.aprobado ? 'aprobado' : 'rechazado'}
                     </button>
                   ))}
                 </div>
@@ -236,7 +255,8 @@ export function App() {
               <section className="tarjeta certificado" aria-live="polite">
                 {lote?.dictaminado && <span key={`${lote.id}-${lote.aprobado}`} className={`sello ${lote.aprobado ? '' : 'rechazado'}`}>{lote.aprobado ? 'Aprobado' : 'Rechazado'}</span>}
                 <h2>{lote ? `Certificado ${lote.id}` : 'Certificado'}</h2>
-                {!lote?.dictaminado && <p className="intro">Todavía no hay dictamen para este lote</p>}
+                {!lote?.dictaminado && <p className="intro">{lote?.cancelado ? 'El análisis fue cancelado' : 'Todavía no hay dictamen para este lote'}</p>}
+                {lote && <p className="meta">Precio del certificado: {eth(lote.precioWei)}</p>}
                 {lote?.dictaminado && (
                   <>
                     {lote.aprobado ? <p>Cumple las tres reglas del ejercicio</p> : <p>No cumple: {lote.incumplimientos.join(', ')}</p>}
@@ -249,6 +269,30 @@ export function App() {
                 )}
               </section>
             </div>
+
+            <section className="tarjeta">
+              <h2>Pagos en ETH</h2>
+              <p className="intro">Dentro del contrato: {eth(estado.custodiaWei)}. Cada actor retira lo que le deben.</p>
+              <div className="rejilla-3">
+                {estado.actores.map((a, i) => (
+                  <article key={a.clave} className={`paso-ficha pago-ficha ${['color-1', 'color-2', 'color-4'][i]}`}>
+                    <h3>{a.nombre}</h3>
+                    <span className="rotulo">Por cobrar</span>
+                    <strong className="monto">{eth(a.pendienteWei)}</strong>
+                    <span className="meta">En cartera {eth(a.balanceWei)}</span>
+                    <button
+                      className="btn btn-chico"
+                      type="button"
+                      disabled={ocupado}
+                      aria-label={`Retirar el pago de ${a.nombre}`}
+                      onClick={() => void ejecutar<{ txHash: string; montoWei: string }>('retirar', { actor: a.clave }, 'Pago retirado', r => ({ titulo: `${a.nombre} retiró ${eth(r.montoWei)}` }))}
+                    >
+                      Retirar
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
 
             <section className="tarjeta">
               <h2>Informe completo</h2>

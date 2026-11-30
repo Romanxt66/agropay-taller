@@ -37,6 +37,8 @@ describe('Etapa 8 · Cadena de frío, miel y votación', () => {
       await bien('frio', 'registrar', { idLote: 1 });
       await revierte('SinLecturas', 'frio', 'despachar', { idLote: 1 });
       await bien('frio', 'lectura', lectura(5));
+      await revierte('PagoPendiente', 'frio', 'despachar', { idLote: 1 });
+      await bien('frio', 'pagar', { idLote: 1 });
       await revierte('EstadoInvalido', 'frio', 'recibir', { idLote: 1 });
       await bien('frio', 'despachar', { idLote: 1 });
       await bien('frio', 'lectura', lectura(6.5));
@@ -68,6 +70,7 @@ describe('Etapa 8 · Cadena de frío, miel y votación', () => {
     it('también se activa en tránsito y el hospital no puede recibirlo', async () => {
       await bien('frio', 'registrar', { idLote: 1 });
       await bien('frio', 'lectura', lectura(5));
+      await bien('frio', 'pagar', { idLote: 1 });
       await bien('frio', 'despachar', { idLote: 1 });
       await bien('frio', 'lectura', lectura(9));
       await revierte('LoteEnCuarentena', 'frio', 'recibir', { idLote: 1 });
@@ -91,8 +94,8 @@ describe('Etapa 8 · Cadena de frío, miel y votación', () => {
       const f = await ethers.getContractFactory('CadenaFrio');
       const a = await f.deploy(lab.address, trans.address, hosp.address, sonda.address);
       const b = await f.deploy(lab.address, trans.address, hosp.address, sonda.address);
-      await a.connect(lab).registrarLote(1);
-      await b.connect(lab).registrarLote(1);
+      await a.connect(lab).registrarLote(1, 100, 10);
+      await b.connect(lab).registrarLote(1, 100, 10);
       const firma = await sonda.signMessage(ethers.getBytes(await a.resumenLectura(1, 50, 1)));
       await expect(b.registrarLectura(1, 50, 1, firma)).to.be.revertedWithCustomError(b, 'FirmaNoEsDeLaSonda');
       await expect(b.registrarLectura(1, 50, 1, '0x1234')).to.be.reverted;
@@ -180,6 +183,127 @@ describe('Etapa 8 · Cadena de frío, miel y votación', () => {
       expect(texto).to.not.match(/privateKey|llave|mnemonic/i);
       const censo = (await ver('voto')).censo;
       expect(censo.every(c => Object.keys(c).sort().join() === 'enCenso,indice,nombre')).to.equal(true);
+    });
+  });
+
+  describe('pagos en ETH', () => {
+    const eth = v => ethers.parseEther(v);
+    const actor = async (caso, clave) => (await ver(caso)).actores.find(a => a.clave === clave);
+    const saldo = async (caso, clave) => BigInt((await actor(caso, clave)).balanceWei);
+    const pendiente = async (caso, clave) => BigInt((await actor(caso, clave)).pendienteWei);
+    const custodia = async caso => BigInt((await ver(caso)).custodiaWei);
+    /** El contrato guarda exactamente lo que debe: nada se crea ni se pierde. */
+    const cobra = async (caso, clave, monto) => {
+      expect(await pendiente(caso, clave)).to.equal(monto);
+      const antes = await saldo(caso, clave);
+      const r = await bien(caso, 'retirar', { actor: clave });
+      expect(BigInt(r.montoWei)).to.equal(monto);
+      const recibo = await ethers.provider.getTransactionReceipt(r.txHash);
+      expect((await saldo(caso, clave)) - antes).to.equal(monto - recibo.fee);
+      await revierte('SinSaldoPendiente', caso, 'retirar', { actor: clave });
+    };
+
+    it('frío: la custodia se libera al laboratorio y al transportista cuando el hospital recibe', async () => {
+      await bien('frio', 'registrar', { idLote: 1, precioEth: '2', fleteEth: '0.5' });
+      await bien('frio', 'lectura', { idLote: 1, temperatura: 5 });
+      await revierte('MontoIncorrecto', 'frio', 'pagar', { idLote: 1, montoEth: '2' });
+      await revierte('SoloHospital', 'frio', 'pagar', { idLote: 1, actor: 'transportista' });
+      await bien('frio', 'pagar', { idLote: 1 });
+      await revierte('LoteYaPagado', 'frio', 'pagar', { idLote: 1 });
+      expect(await custodia('frio')).to.equal(eth('2.5'));
+      expect(await pendiente('frio', 'laboratorio')).to.equal(0n);
+      await bien('frio', 'despachar', { idLote: 1 });
+      await bien('frio', 'recibir', { idLote: 1 });
+      await cobra('frio', 'laboratorio', eth('2'));
+      await cobra('frio', 'transportista', eth('0.5'));
+      expect(await custodia('frio')).to.equal(0n);
+    });
+
+    it('frío: la cuarentena reembolsa una sola vez al hospital, y sin custodia no se puede pagar después', async () => {
+      await bien('frio', 'registrar', { idLote: 1 });
+      await bien('frio', 'pagar', { idLote: 1 });
+      await bien('frio', 'lectura', { idLote: 1, temperatura: 12 });
+      await bien('frio', 'lectura', { idLote: 1, temperatura: 13 });
+      expect((await ver('frio')).lotes[0].pagoNombre).to.equal('Reembolsado');
+      await cobra('frio', 'hospital', eth('1.1'));
+      expect(await pendiente('frio', 'laboratorio')).to.equal(0n);
+
+      await bien('frio', 'registrar', { idLote: 2 });
+      await bien('frio', 'lectura', { idLote: 2, temperatura: 0 });
+      await revierte('LoteEnCuarentena', 'frio', 'pagar', { idLote: 2 });
+      await revierte('MontoInvalido', 'frio', 'registrar', { idLote: 3, precioEth: '0' });
+      expect(await custodia('frio')).to.equal(0n);
+    });
+
+    it('miel: la tarifa va al laboratorio y el precio a la cooperativa', async () => {
+      await revierte('MontoIncorrecto', 'miel', 'registrar', { idLote: 1, tarifaEth: '0.01' });
+      await bien('miel', 'registrar', { idLote: 1, precioEth: '0.8' });
+      expect(await custodia('miel')).to.equal(eth('0.05'));
+      await bien('miel', 'dictaminar', { idLote: 1, humedad: 18, hmf: 20, delta: -26 });
+      await revierte('MontoIncorrecto', 'miel', 'adquirir', { idLote: 1, montoEth: '0.7' });
+      await bien('miel', 'adquirir', { idLote: 1 });
+      await revierte('CertificadoYaAdquirido', 'miel', 'adquirir', { idLote: 1 });
+      await cobra('miel', 'laboratorio', eth('0.05'));
+      await cobra('miel', 'cooperativa', eth('0.8'));
+      expect(await custodia('miel')).to.equal(0n);
+    });
+
+    it('miel: el laboratorio cobra aunque rechace; cancelar devuelve la tarifa y bloquea el dictamen', async () => {
+      await bien('miel', 'registrar', { idLote: 1 });
+      await bien('miel', 'dictaminar', { idLote: 1, humedad: 25, hmf: 20, delta: -26 });
+      await revierte('CertificadoNoAprobado', 'miel', 'adquirir', { idLote: 1 });
+      await revierte('LoteYaDictaminado', 'miel', 'cancelar', { idLote: 1 });
+      await bien('miel', 'registrar', { idLote: 2 });
+      await bien('miel', 'cancelar', { idLote: 2 });
+      await revierte('AnalisisCancelado', 'miel', 'cancelar', { idLote: 2 });
+      await revierte('AnalisisCancelado', 'miel', 'dictaminar', { idLote: 2, humedad: 18, hmf: 20, delta: -26 });
+      await cobra('miel', 'laboratorio', eth('0.05'));
+      await cobra('miel', 'cooperativa', eth('0.05'));
+      expect(await custodia('miel')).to.equal(0n);
+    });
+
+    it('votación: paga el organizador por cada entrega y recupera el sobrante al cerrar', async () => {
+      await revierte('MontoIncorrecto', 'voto', 'crear', { idProceso: 2, titulo: 'x', opciones: ['a', 'b'], presupuestoEth: '0' });
+      await bien('voto', 'crear', { idProceso: 2, titulo: 'x', opciones: ['a', 'b'], presupuestoEth: '0.002' });
+      await bien('voto', 'votar', { idProceso: 2, votante: 0, opcion: 0 });
+      await bien('voto', 'votar', { idProceso: 2, votante: 1, opcion: 1 });
+      await revierte('SinPresupuesto', 'voto', 'votar', { idProceso: 2, votante: 2, opcion: 0 });
+      // Sin presupuesto no se gasta la identidad: puede votar cuando haya fondos
+      await revierte('SoloOrganizador', 'voto', 'financiar', { idProceso: 2, montoEth: '1', actor: 'observador' });
+      await bien('voto', 'financiar', { idProceso: 2, montoEth: '0.005' });
+      await bien('voto', 'votar', { idProceso: 2, votante: 2, opcion: 0 });
+      await revierte('YaVoto', 'voto', 'votar', { idProceso: 2, votante: 2, opcion: 1 });
+      await bien('voto', 'cerrar', { idProceso: 2 });
+      await cobra('voto', 'observador', eth('0.003'));
+      await cobra('voto', 'organizador', eth('0.004'));
+      // Solo queda lo reservado para el proceso 1, que sigue abierto
+      expect(await custodia('voto')).to.equal(eth('0.01'));
+    });
+
+    it('un cobrador que reentra en retirar solo cobra una vez', async () => {
+      const firmantes = await ethers.getSigners();
+      const [lab, hospital, sonda, quien] = [firmantes[10], firmantes[12], firmantes[13], firmantes[5]];
+      // El atacante necesita la dirección del contrato antes de que exista
+      const nonce = await ethers.provider.getTransactionCount(quien.address);
+      const futura = ethers.getCreateAddress({ from: quien.address, nonce: nonce + 1 });
+      const atacante = await (await ethers.getContractFactory('AtacanteRetiro', quien)).deploy(futura);
+      const direccion = await atacante.getAddress();
+      const frio = await (await ethers.getContractFactory('CadenaFrio', quien)).deploy(lab.address, direccion, hospital.address, sonda.address);
+      expect(await frio.getAddress()).to.equal(futura);
+      await frio.connect(lab).registrarLote(1, eth('1'), eth('0.5'));
+      await frio.registrarLectura(1, 50, 1, await sonda.signMessage(ethers.getBytes(await frio.resumenLectura(1, 50, 1))));
+      await frio.connect(hospital).pagar(1, { value: eth('1.5') });
+      await ethers.provider.send('hardhat_impersonateAccount', [direccion]);
+      await ethers.provider.send('hardhat_setBalance', [direccion, '0xde0b6b3a7640000']);
+      await frio.connect(await ethers.getSigner(direccion)).despachar(1);
+      await ethers.provider.send('hardhat_stopImpersonatingAccount', [direccion]);
+      await frio.connect(hospital).recibir(1);
+      const antes = await ethers.provider.getBalance(direccion);
+      await atacante.atacar();
+      expect((await ethers.provider.getBalance(direccion)) - antes).to.equal(eth('0.5'));
+      expect(await atacante.intentosReentrada()).to.equal(1n);
+      expect(await atacante.reentradaExitosa()).to.equal(false);
+      expect(await ethers.provider.getBalance(futura)).to.equal(eth('1'));
     });
   });
 

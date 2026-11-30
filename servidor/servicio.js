@@ -84,7 +84,7 @@ async function crearServicio({ ethers }) {
   await desplegar(1);
 
   // Los otros tres casos usan cuentas propias (11 a 19): no alteran las 10 cuentas de AgroPay
-  const casos = crearCasos({ ethers, cuentas: todos.slice(NUM_CUENTAS, NUM_CUENTAS + 9), fabrica, ErrorServicio });
+  const casos = crearCasos({ ethers, cuentas: todos.slice(NUM_CUENTAS, NUM_CUENTAS + 9), fabrica, ErrorServicio, leerEth: (valor, nombre) => leerEth(ethers, valor, nombre, { permitirCero: true }) });
   await casos.desplegarTodo();
 
   const cuentaDe = indice => {

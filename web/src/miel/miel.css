@@ -32,5 +32,9 @@ html body { padding: 0; }
 .informe { overflow-x: auto; background: var(--papel); border: 2px dashed var(--tinta); border-radius: var(--r-1); padding: var(--e-2); font: 700 var(--f-s) / 1.5 var(--t-codigo); }
 .paso-ficha { border: var(--trazo); border-radius: var(--r-3); box-shadow: var(--sombra-2); padding: var(--e-3); }
 .paso-ficha h3 { font: 800 var(--f-l) var(--t-titulo); margin-bottom: var(--e-1); }
+.pago-ficha { display: grid; gap: 4px; align-content: start; }
+.pago-ficha .monto { font: 800 var(--f-xl) var(--t-titulo); letter-spacing: -.03em; }
+.pago-ficha .meta, .pago-ficha .rotulo { color: var(--tinta); }
+.pago-ficha .btn { justify-self: start; margin-top: var(--e-1); }
 @media (max-width: 700px) { .ruta li > b { font-size: 11px; } .certificado h2 { padding-right: 0; margin-top: var(--e-4); } }
 @media (prefers-reduced-motion: reduce) { .sello, .ruta li.actual > span { animation: none; } }
