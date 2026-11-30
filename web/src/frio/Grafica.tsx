@@ -24,7 +24,7 @@ export function Grafica({ lecturas, minima, maxima }: { lecturas: { secuencia: n
       <rect className="banda" x={IZQ} y={y(maxima)} width={ANCHO - IZQ - DER} height={y(minima) - y(maxima)} />
       {[techo, maxima, minima, piso].map(v => (
         <g key={v}>
-          <line className={v === maxima || v === minima ? 'limite' : 'guia'} x1={IZQ} x2={ANCHO - DER} y1={y(v)} y2={y(v)} />
+          <line className={v === maxima || v === minima ? 'limite' : 'eje'} x1={IZQ} x2={ANCHO - DER} y1={y(v)} y2={y(v)} />
           <text x={IZQ - 8} y={y(v) + 4} textAnchor="end">
             {v}°
           </text>

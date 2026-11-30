@@ -3,6 +3,7 @@ import { corto, decimal, encabezadoSalida, useCaso, type Actor } from '../comun/
 import { FICHAS } from '../comun/fichas'
 import { eth } from '../format'
 import { Dialogo } from '../ui'
+import { Bitacora, Guia } from '../comun/guia'
 
 interface Informe {
   lote: number
@@ -49,35 +50,28 @@ function Quien({ id, actores, valor, onCambio }: { id: string; actores: Actor[];
   )
 }
 
-/** Una medida frente a su límite: cumple si queda en la zona verde. */
+/** Una medida como celda del panal: se llena según el valor y cambia de color si no cumple. */
 function Medida({ nombre, valor, unidad, minimo, maximo, limite }: { nombre: string; valor: number; unidad: string; minimo: number; maximo: number; limite: number }) {
-  const pct = (v: number) => Math.min(100, Math.max(0, ((v - minimo) / (maximo - minimo)) * 100))
+  const lleno = Math.min(1, Math.max(0.04, (valor - minimo) / (maximo - minimo)))
   const ok = valor <= limite
   return (
-    <div className="banda-fila">
-      <div className="banda-cab">
-        <strong>{nombre}</strong>
-        <span className={`etiqueta ${ok ? 'si' : 'no'}`}>
-          {decimal(valor)} {unidad} · {ok ? 'cumple' : 'no cumple'}
-        </span>
+    <figure className={`celda ${ok ? 'si' : 'no'}`}>
+      <div className="hexagono" role="img" aria-label={`${nombre}: ${decimal(valor)} ${unidad}, máximo ${decimal(limite)}. ${ok ? 'Cumple' : 'No cumple'}`}>
+        <div className="nivel" style={{ transform: `scaleY(${lleno})` }} />
+        <strong>{decimal(valor)}</strong>
+        <span>{unidad}</span>
       </div>
-      <div className="pista" role="img" aria-label={`${nombre}: ${decimal(valor)} ${unidad}, límite ${decimal(limite)}. ${ok ? 'Cumple' : 'No cumple'}`}>
-        <div className="zona" style={{ left: 0, width: `${pct(limite)}%` }} />
-        <div className={`marca ${ok ? 'ok' : 'fuera'}`} style={{ left: `${pct(valor)}%` }} />
-      </div>
-      <div className="escala">
-        <span>{decimal(minimo)}</span>
-        <span>
-          máximo {decimal(limite)} {unidad}
-        </span>
-        <span>{decimal(maximo)}</span>
-      </div>
-    </div>
+      <figcaption>
+        <b>{nombre}</b>
+        <span>máximo {decimal(limite)}</span>
+        <em>{ok ? 'Cumple' : 'No cumple'}</em>
+      </figcaption>
+    </figure>
   )
 }
 
 export function App() {
-  const { estado, error, salida, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('miel')
+  const { estado, error, salida, bitacora, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('miel')
   const [elegido, setElegido] = useState<number | null>(null)
   const [nuevo, setNuevo] = useState('201')
   const [humedad, setHumedad] = useState(18)
@@ -93,8 +87,14 @@ export function App() {
 
   const lote = estado?.lotes.find(l => l.id === elegido) ?? estado?.lotes.at(-1)
   const rechazado = !!lote?.dictaminado && !lote.aprobado
-  // Un lote rechazado se detiene en el dictamen
-  const paso = !lote ? 0 : !lote.dictaminado ? 1 : rechazado ? 1 : !lote.comprador ? 2 : 3
+
+  const debe = (clave: string) => BigInt(estado?.actores.find(a => a.clave === clave)?.pendienteWei ?? '0')
+  const pasos = [
+    { texto: 'Registrar y pagar el análisis', detalle: 'La cooperativa fija el precio', hecho: !!lote },
+    { texto: 'Emitir el dictamen', detalle: 'El laboratorio envía las tres medidas', hecho: !!lote?.dictaminado },
+    { texto: 'Pagar el certificado', detalle: rechazado ? 'Este lote fue rechazado: registra otro' : 'El comprador paga el precio exacto', hecho: !!lote?.comprador },
+    { texto: 'Cobrar', detalle: 'Cooperativa y laboratorio pulsan Retirar', hecho: !!lote?.comprador && debe('cooperativa') === 0n && debe('laboratorio') === 0n },
+  ]
 
   const registrar = async (e: FormEvent) => {
     e.preventDefault()
@@ -130,7 +130,7 @@ export function App() {
         </nav>
       </header>
 
-      <main className="zona-trabajo miel">
+      <main className="zona-trabajo">
         <div className="cabecera">
           <div>
             <span className="antetitulo">Contrato CertificadoMiel</span>
@@ -166,14 +166,7 @@ export function App() {
 
         {estado && (
           <>
-            <ol className="ruta" aria-label="Recorrido del lote seleccionado">
-              {['Cooperativa registra', 'Laboratorio dictamina', 'Comprador adquiere'].map((t, i) => (
-                <li key={t} className={rechazado && i === 1 ? 'fallo' : i < paso ? 'hecha' : i === paso ? 'actual' : ''}>
-                  <span aria-hidden="true">{rechazado && i === 1 ? '✕' : i < paso ? '✓' : i + 1}</span>
-                  <b>{rechazado && i === 1 ? 'Lote rechazado' : t}</b>
-                </li>
-              ))}
-            </ol>
+            <Guia pasos={pasos} titulo="El camino del frasco" />
 
             <div className="rejilla-3 lotes-fila">
               <form className="tarjeta color-1" onSubmit={e => void registrar(e)}>
@@ -230,9 +223,9 @@ export function App() {
               </section>
             </div>
 
-            <section className="tarjeta">
-              <h2>Medidas del formulario frente a los límites</h2>
-              <div className="banda">
+            <section className="tarjeta panal">
+              <h2>El panal de medidas</h2>
+              <div className="celdas">
                 <Medida nombre="Humedad" valor={humedad} unidad="%" minimo={10} maximo={30} limite={estado.limites.humedadMaxima} />
                 <Medida nombre="HMF" valor={hmf} unidad="mg/kg" minimo={0} maximo={80} limite={estado.limites.hmfMaximo} />
                 <Medida nombre="Delta de carbono" valor={delta} unidad="‰" minimo={-30} maximo={-20} limite={estado.limites.deltaMaximo} />
@@ -329,6 +322,7 @@ export function App() {
                 <p>{FICHA.limite}</p>
               </article>
             </div>
+            <Bitacora registros={bitacora} />
             <p className="meta">Contrato {corto(estado.contrato)} en la red de práctica</p>
           </>
         )}

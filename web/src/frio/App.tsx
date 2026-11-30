@@ -3,6 +3,8 @@ import { corto, decimal, encabezadoSalida, hora, useCaso, type Actor } from '../
 import { FICHAS } from '../comun/fichas'
 import { eth } from '../format'
 import { Grafica } from './Grafica'
+import { Termometro } from './Termometro'
+import { Bitacora, Guia } from '../comun/guia'
 
 interface Lectura {
   secuencia: number
@@ -53,7 +55,7 @@ function Quien({ id, actores, valor, onCambio }: { id: string; actores: Actor[];
 }
 
 export function App() {
-  const { estado, error, salida, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('frio')
+  const { estado, error, salida, bitacora, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('frio')
   const [elegido, setElegido] = useState<number | null>(null)
   const [nuevo, setNuevo] = useState('101')
   const [temperatura, setTemperatura] = useState(5)
@@ -69,6 +71,23 @@ export function App() {
   const lote = estado?.lotes.find(l => l.id === elegido) ?? estado?.lotes.at(-1)
   // Hasta dónde llegó el lote en la custodia; en cuarentena se queda donde estaba
   const paso = !lote ? -1 : lote.estado === 3 ? 2 : lote.despachado ? 1 : 0
+
+  const debe = (clave: string) => BigInt(estado?.actores.find(a => a.clave === clave)?.pendienteWei ?? '0')
+  const enCuarentena = lote?.estado === 4
+  const pasos = enCuarentena
+    ? [
+        { texto: 'Lote registrado', detalle: '', hecho: true },
+        { texto: 'Cuarentena activada', detalle: '', hecho: true },
+        { texto: 'El hospital cobra el reembolso', detalle: 'Si el hospital había pagado, pulsa Retirar en su fila', hecho: lote.pago !== 3 || debe('hospital') === 0n },
+      ]
+    : [
+        { texto: 'Registrar el lote', detalle: 'El laboratorio fija precio y flete', hecho: !!lote },
+        { texto: 'Enviar una lectura', detalle: 'La sonda firma la temperatura', hecho: !!lote?.lecturas },
+        { texto: 'Pagar en custodia', detalle: 'El hospital deja el monto exacto', hecho: !!lote && lote.pago > 0 },
+        { texto: 'Despachar', detalle: 'Lo hace el transportista', hecho: !!lote?.despachado },
+        { texto: 'Recibir', detalle: 'El hospital libera los pagos', hecho: lote?.estado === 3 },
+        { texto: 'Cobrar', detalle: 'Laboratorio y transportista pulsan Retirar', hecho: lote?.estado === 3 && debe('laboratorio') === 0n && debe('transportista') === 0n },
+      ]
 
   const registrar = async (e: FormEvent) => {
     e.preventDefault()
@@ -154,6 +173,7 @@ export function App() {
         {estado && (
           <div className="rejilla">
             <aside className="lotes">
+              <Guia pasos={pasos} />
               <form className="tarjeta" onSubmit={e => void registrar(e)}>
                 <h2>Registrar lote</h2>
                 <label className="campo" htmlFor="nuevo">
@@ -202,9 +222,10 @@ export function App() {
                       </p>
                     )}
                   </div>
-                  <div className={`cifra ${lote?.estado === 4 ? 'alerta' : ''}`}>
-                    {lote?.ultimaTemperatura != null ? `${decimal(lote.ultimaTemperatura, 1)} °C` : '— °C'}
-                    <span className="tenue">última lectura</span>
+                  <div className={`lcd ${enCuarentena ? 'alarma' : ''}`}>
+                    <span className="lcd-cifra">{lote?.ultimaTemperatura != null ? decimal(lote.ultimaTemperatura, 1) : '--'}</span>
+                    <span className="lcd-unidad">°C</span>
+                    <span className="lcd-pie">{enCuarentena ? 'ALARMA' : 'ÚLTIMA LECTURA'}</span>
                   </div>
                 </div>
 
@@ -217,7 +238,10 @@ export function App() {
                   ))}
                 </ol>
 
-                <Grafica lecturas={lote?.historial ?? []} minima={estado.limites.minima} maxima={estado.limites.maxima} />
+                <div className="visor">
+                  <Termometro valor={lote?.ultimaTemperatura ?? null} minima={estado.limites.minima} maxima={estado.limites.maxima} />
+                  <Grafica lecturas={lote?.historial ?? []} minima={estado.limites.minima} maxima={estado.limites.maxima} />
+                </div>
               </section>
 
               <div className="doble">
@@ -360,6 +384,8 @@ export function App() {
                 </div>
               </section>
 
+              <Bitacora registros={bitacora} />
+
               <section className="ficha" aria-label="Qué va dentro y fuera de la cadena">
                 <dl>
                   <div>
@@ -376,7 +402,7 @@ export function App() {
                   </div>
                 </dl>
                 <p className="mono tenue">
-                  Contrato {corto(estado.contrato)} · sonda {corto(estado.sonda)} · diseño guiado por unslop de Damir Sokolovsky
+                  Contrato {corto(estado.contrato)} · sonda {corto(estado.sonda)}
                 </p>
               </section>
             </div>

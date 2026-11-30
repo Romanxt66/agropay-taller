@@ -1,14 +1,16 @@
 # Cadena Clara: taller de dinero programable
 
-Cuatro casos con contratos inteligentes sobre una red local de práctica. Cada página usa un estilo distinto.
+Cuatro casos con contratos inteligentes sobre una red local de práctica. Cada página tiene un diseño propio.
 
-| Página | Contrato | Estilo |
+| Página | Contrato | Diseño propio |
 |---|---|---|
-| `/` | Portada con la ficha de cada caso | BUStra |
-| `/frio/` | `CadenaFrio`: lecturas firmadas por la sonda; fuera de 2 a 8 °C el lote queda en cuarentena | unslop |
-| `/miel/` | `CertificadoMiel`: humedad, HMF y delta de carbono; certificado y huella del informe | BUStra |
-| `/votacion/` | `Votacion`: prueba de pertenencia (Merkle y firma), un voto por identidad y proceso | Cristal |
-| `/agropay/` | `GarantiaAgroPay`: garantía y pago a productores (taller original) | BUStra |
+| `/` | Portada con la ficha de cada caso | Una cadena de bloques |
+| `/frio/` | `CadenaFrio`: lecturas firmadas por la sonda; fuera de 2 a 8 °C el lote queda en cuarentena | Equipo de refrigeración: pantalla digital y termómetro |
+| `/miel/` | `CertificadoMiel`: humedad, HMF y delta de carbono; certificado y huella del informe | La colmena: celdas hexagonales y sello de lacre |
+| `/votacion/` | `Votacion`: prueba de pertenencia (Merkle y firma), un voto por identidad y proceso | Mesa electoral: papeleta, casillas y palotes |
+| `/agropay/` | `GarantiaAgroPay`: garantía y pago a productores (taller original) | La parcela |
+
+Cada caso tiene una guía paso a paso y una bitácora de las llamadas aceptadas y rechazadas.
 
 ## Pagos en ETH (red de práctica)
 
@@ -72,4 +74,4 @@ npm run etapa:8   # los tres casos nuevos
 ## Notas
 
 - `hardhat.config.js` configura dos compiladores: 0.8.34 (contratos principales) y 0.8.24 (`contracts/practica`).
-- El diseño sigue el estilo BUStra (neobrutalismo cálido): tokens en `web/src/estilos/tokens.css`, fuentes Unbounded y Manrope (OFL) servidas desde el mismo sitio.
+- Las fuentes (Syne, Nunito Sans, Barlow, Fraunces, Archivo y Outfit, con licencia OFL) se sirven desde el mismo sitio.

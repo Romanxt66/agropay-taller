@@ -1,9 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/unbounded'
-import '@fontsource-variable/manrope'
-import '../estilos/tokens.css'
-import '../estilos/bustra.css'
+import '@fontsource-variable/fraunces'
+import '@fontsource-variable/nunito-sans'
 import './miel.css'
 import { App } from './App'
 

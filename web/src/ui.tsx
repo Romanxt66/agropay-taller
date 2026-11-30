@@ -77,7 +77,7 @@ export function SelectorCuenta(props: {
   )
 }
 
-/** Diálogo nativo de confirmación (ver diseno-bustra: foco en la acción segura, Escape cierra). */
+/** Diálogo nativo de confirmación (el foco entra en la acción segura y Escape cierra). */
 export function Dialogo(props: {
   abierto: boolean
   titulo: string

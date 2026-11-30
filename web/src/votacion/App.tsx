@@ -1,11 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { corto, encabezadoSalida, useCaso, type Actor } from '../comun/caso'
 import { FICHAS } from '../comun/fichas'
+import { Bitacora, Guia } from '../comun/guia'
 import { eth } from '../format'
-import { Backdrop, Button, Card, Glass, Input, PageTitle } from './design/components'
-import { ConfirmDialog } from './design/Confirm'
-import { Select } from './design/Select'
-import { useTheme } from './design/theme'
+import { Dialogo } from '../ui'
 
 interface Proceso {
   id: number
@@ -30,8 +28,7 @@ interface Estado {
 const FICHA = FICHAS.find(f => f.id === 'votacion')!
 
 export function App() {
-  const { estado, error, salida, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('voto')
-  const { choice, cycle } = useTheme()
+  const { estado, error, salida, bitacora, ocupado, ejecutar, reiniciar, recargar } = useCaso<Estado>('voto')
   const [elegido, setElegido] = useState(1)
   const [votante, setVotante] = useState('0')
   const [opcion, setOpcion] = useState(0)
@@ -45,7 +42,6 @@ export function App() {
 
   const proceso = estado?.procesos.find(p => p.id === elegido) ?? estado?.procesos[0]
   const seleccion = proceso && opcion < proceso.opciones.length ? opcion : 0
-  const mayor = Math.max(1, ...(proceso?.resultados ?? []))
 
   const votar = (prueba: 'normal' | 'alterada') =>
     proceso &&
@@ -66,228 +62,263 @@ export function App() {
   }
 
   const quien = (id: string, valor: string, onCambio: (v: string) => void) => (
-    <Select id={id} label="Quién llama" value={valor} onChange={e => onCambio(e.target.value)}>
-      {estado?.actores.map(a => (
-        <option key={a.clave} value={a.clave}>
-          {a.nombre}
-        </option>
-      ))}
-    </Select>
+    <label className="campo" htmlFor={id}>
+      Quién llama
+      <select id={id} value={valor} onChange={e => onCambio(e.target.value)}>
+        {estado?.actores.map(a => (
+          <option key={a.clave} value={a.clave}>
+            {a.nombre}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 
+  const debe = (clave: string) => BigInt(estado?.actores.find(a => a.clave === clave)?.pendienteWei ?? '0')
+  const pasos = [
+    { texto: 'Votar', detalle: 'Elige persona y opción', hecho: !!proceso?.votos },
+    { texto: 'Intentar votar dos veces', detalle: 'Repite con la misma persona', hecho: bitacora.some(r => r.revert === 'YaVoto') },
+    { texto: 'Probar con alguien fuera del censo', detalle: 'El contrato debe rechazarlo', hecho: bitacora.some(r => r.revert === 'NoPerteneceAlGrupo') },
+    { texto: 'Cerrar el proceso', detalle: 'Solo el organizador', hecho: !!proceso && !proceso.abierto },
+    { texto: 'Cobrar', detalle: 'Organizador y observador pulsan Retirar', hecho: !!proceso && !proceso.abierto && debe('organizador') === 0n && debe('observador') === 0n },
+  ]
+
   return (
-    <Backdrop>
-      <div className="cr-shell">
-        <Glass as="header" className="cr-topbar urna-barra">
-          <a className="cr-brand" href="/">
-            Cadena Clara
-          </a>
-          <nav className="urna-nav" aria-label="Casos">
-            {FICHAS.map(f => (
-              <a key={f.id} href={f.ruta} aria-current={f.id === 'votacion' ? 'page' : undefined}>
-                {f.nombre}
-              </a>
-            ))}
-          </nav>
-          <span className="cr-spacer" />
-          <Button
-            variant="ghost"
-            icon={choice === 'dark' ? 'moon' : 'sun'}
-            onClick={cycle}
-            aria-label={`Tema: ${choice === 'system' ? 'automático' : choice === 'light' ? 'claro' : 'oscuro'}. Toca para cambiarlo`}
-          />
-        </Glass>
+    <>
+      <header className="barra">
+        <a className="marca" href="/">
+          Cadena Clara
+        </a>
+        <nav aria-label="Casos">
+          {FICHAS.map(f => (
+            <a key={f.id} href={f.ruta} aria-current={f.id === 'votacion' ? 'page' : undefined}>
+              {f.nombre}
+            </a>
+          ))}
+        </nav>
+      </header>
 
-        <main className="cr-main">
-          <div className="cr-page-head">
-            <PageTitle title="Votación" headline="Un voto por *identidad* y proceso." />
-            <Button variant="danger" disabled={ocupado} onClick={() => setConfirmando(true)}>
-              Reiniciar caso
-            </Button>
+      <main>
+        <div className="titulo">
+          <div>
+            <h1>Votación</h1>
+            <p>{FICHA.regla}</p>
           </div>
+          <button className="boton claro" type="button" disabled={ocupado} onClick={() => setConfirmando(true)}>
+            Reiniciar caso
+          </button>
+        </div>
 
-          {error && !estado && (
-            <Glass padded className="cr-load-error">
-              <p>No pudimos cargar los datos. {error}</p>
-              <Button variant="primary" onClick={() => void recargar()}>
-                Reintentar
-              </Button>
-            </Glass>
+        {error && !estado && (
+          <p className="aviso mal" role="alert">
+            No pudimos cargar los datos. {error}
+            <button className="boton" type="button" onClick={() => void recargar()}>
+              Reintentar
+            </button>
+          </p>
+        )}
+        <div role="status" aria-live="polite">
+          {salida && (
+            <div className={`aviso ${salida.ok ? 'bien' : 'mal'}`}>
+              <strong>{encabezadoSalida(salida)}</strong>
+              {salida.detalle && <span>{salida.detalle}</span>}
+              {salida.tx && <code>Tx {corto(salida.tx, 10, 8)}</code>}
+            </div>
           )}
-          <div role="status" aria-live="polite">
-            {salida && (
-              <Glass padded size="md" className={`urna-salida ${salida.ok ? '' : 'mal'}`}>
-                <strong>{encabezadoSalida(salida)}</strong>
-                {salida.detalle && <span className="cr-muted">{salida.detalle}</span>}
-                {salida.tx && <span className="urna-mono">Tx {corto(salida.tx, 10, 8)}</span>}
-              </Glass>
-            )}
-          </div>
+        </div>
 
-          {estado && proceso && (
-            <>
-              <div className="urna-procesos" role="group" aria-label="Procesos">
-                {estado.procesos.map(p => (
-                  <Button key={p.id} variant={p.id === proceso.id ? 'primary' : 'glass'} aria-pressed={p.id === proceso.id} onClick={() => { setElegido(p.id); setOpcion(0) }}>
-                    Proceso {p.id}
-                  </Button>
-                ))}
-              </div>
+        {estado && proceso && (
+          <>
+            <div className="pestanas" role="group" aria-label="Procesos">
+              {estado.procesos.map(p => (
+                <button key={p.id} type="button" aria-pressed={p.id === proceso.id} onClick={() => { setElegido(p.id); setOpcion(0) }}>
+                  Proceso {p.id}
+                </button>
+              ))}
+            </div>
 
-              <div className="cr-grid-cols">
-                <Card title={proceso.titulo} action={<span className="cr-badge">{proceso.abierto ? 'Abierto' : 'Cerrado'}</span>}>
-                  <p className="cr-muted body">
-                    {proceso.votos} {proceso.votos === 1 ? 'voto contado' : 'votos contados'} en la cadena
+            <div className="mesa">
+              <section className="papeleta">
+                <p className="sello-estado">{proceso.abierto ? 'Urna abierta' : 'Urna cerrada'}</p>
+                <h2>{proceso.titulo}</h2>
+                <label className="campo" htmlFor="votante">
+                  Persona votante
+                  <select id="votante" value={votante} onChange={e => setVotante(e.target.value)}>
+                    {estado.censo.map(c => (
+                      <option key={c.indice} value={c.indice}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <fieldset>
+                  <legend>Marca una casilla</legend>
+                  {proceso.opciones.map((o, i) => (
+                    <label key={`${o}-${i}`} className="casilla">
+                      <input type="radio" name="opcion" value={i} checked={seleccion === i} onChange={() => setOpcion(i)} />
+                      <span className="cuadro" aria-hidden="true" />
+                      {o}
+                    </label>
+                  ))}
+                </fieldset>
+                <button className="boton primario" type="button" disabled={ocupado} onClick={() => void votar('normal')}>
+                  Firmar y depositar el voto
+                </button>
+                <button className="boton" type="button" disabled={ocupado} onClick={() => void votar('alterada')}>
+                  Alterar el voto tras firmar
+                </button>
+              </section>
+
+              <div className="columna">
+                <Guia pasos={pasos} titulo="Jornada electoral" />
+                <section className="hoja escrutinio">
+                  <h2>Escrutinio</h2>
+                  <p>
+                    {proceso.votos} {proceso.votos === 1 ? 'voto contado' : 'votos contados'} · presupuesto {eth(proceso.presupuestoWei)} · {eth(estado.recompensaWei)} por entrega. Quien vota no paga
                   </p>
-                  <p className="caption cr-muted">
-                    Presupuesto {eth(proceso.presupuestoWei)} · {eth(estado.recompensaWei)} por cada voto entregado. Quien vota no paga
-                  </p>
-                  <div className="urna-barras">
+                  <dl>
                     {proceso.opciones.map((nombre, i) => (
-                      <div key={`${proceso.id}-${nombre}-${i}`} className="urna-barra-fila">
-                        <div className="cr-budget-head">
-                          <span className="body">{nombre}</span>
-                          <span className="amount-sm">{proceso.resultados[i]}</span>
-                        </div>
-                        <div className="cr-track" role="progressbar" aria-label={`Votos por ${nombre}`} aria-valuemin={0} aria-valuemax={mayor} aria-valuenow={proceso.resultados[i]}>
-                          <div className="cr-fill" style={{ transform: `scaleX(${proceso.resultados[i] / mayor})` }} />
-                        </div>
+                      <div key={`${nombre}-${i}`}>
+                        <dt>{nombre}</dt>
+                        <dd>
+                          <span className="palotes" aria-hidden="true">
+                            {Array.from({ length: Math.ceil(proceso.resultados[i] / 5) }, (_, g) => {
+                              const enGrupo = Math.min(5, proceso.resultados[i] - g * 5)
+                              return (
+                                <span key={g} className={`grupo ${enGrupo === 5 ? 'lleno' : ''}`}>
+                                  {Array.from({ length: Math.min(4, enGrupo) }, (_, k) => (
+                                    <i key={k} />
+                                  ))}
+                                </span>
+                              )
+                            })}
+                          </span>
+                          <strong>{proceso.resultados[i]}</strong>
+                        </dd>
                       </div>
                     ))}
-                  </div>
-                </Card>
-
-                <Card title="Votar">
-                  <div className="urna-form">
-                    <Select id="votante" label="Persona votante" value={votante} onChange={e => setVotante(e.target.value)}>
-                      {estado.censo.map(c => (
-                        <option key={c.indice} value={c.indice}>
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select id="opcion" label="Opción" value={String(seleccion)} onChange={e => setOpcion(Number(e.target.value))}>
-                      {proceso.opciones.map((o, i) => (
-                        <option key={`${o}-${i}`} value={i}>
-                          {o}
-                        </option>
-                      ))}
-                    </Select>
-                    <Button variant="primary" icon="check" disabled={ocupado} onClick={() => void votar('normal')}>
-                      Firmar y votar
-                    </Button>
-                    <p className="caption cr-muted">Pruebas: vota dos veces con la misma persona, elige a quien está fuera del censo o cambia el voto después de firmarlo</p>
-                    <Button disabled={ocupado} onClick={() => void votar('alterada')}>
-                      Alterar el voto tras firmar
-                    </Button>
-                  </div>
-                </Card>
+                  </dl>
+                </section>
               </div>
+            </div>
 
-              <Card title="Pagos en ETH" action={<span className="cr-badge">{eth(estado.custodiaWei)} en el contrato</span>}>
-                <div role="list" aria-label="Pagos por actor">
+            <div className="dos">
+              <section className="hoja">
+                <h2>Pagos en ETH</h2>
+                <p>Dentro del contrato: {eth(estado.custodiaWei)}</p>
+                <ul className="pagos">
                   {estado.actores.map(a => (
-                    <div key={a.clave} role="listitem" className="cr-row-split">
-                      <div>
-                        <div className="body">{a.nombre}</div>
-                        <div className="caption cr-muted">En cartera {eth(a.balanceWei)}</div>
-                      </div>
-                      <span className="amount-sm">Por cobrar {eth(a.pendienteWei)}</span>
-                      <Button
+                    <li key={a.clave}>
+                      <span>
+                        <b>{a.nombre}</b>
+                        <small>En cartera {eth(a.balanceWei)}</small>
+                      </span>
+                      <span>Por cobrar {eth(a.pendienteWei)}</span>
+                      <button
+                        className="boton"
+                        type="button"
                         disabled={ocupado}
                         aria-label={`Retirar el pago de ${a.nombre}`}
                         onClick={() => void ejecutar<{ txHash: string; montoWei: string }>('retirar', { actor: a.clave }, 'Pago retirado', r => ({ titulo: `${a.nombre} retiró ${eth(r.montoWei)}` }))}
                       >
                         Retirar
-                      </Button>
-                    </div>
+                      </button>
+                    </li>
                   ))}
-                </div>
-              </Card>
+                </ul>
+              </section>
 
-              <Card title="Marcas contra repetición">
+              <section className="hoja">
+                <h2>Marcas contra repetición</h2>
                 {proceso.marcas.length === 0 ? (
-                  <p className="cr-empty">Aún no hay votos. Cada voto deja una marca única, sin nombre ni dirección de la persona.</p>
+                  <p>Aún no hay votos. Cada voto deja una marca única, sin nombre ni dirección de la persona</p>
                 ) : (
-                  <div role="list" aria-label="Marcas de este proceso">
+                  <ul className="marcas">
                     {proceso.marcas.map(m => (
-                      <div key={m.marca} role="listitem" className="cr-row-split">
-                        <span className="urna-mono" title={m.marca}>
-                          {corto(m.marca, 14, 10)}
-                        </span>
-                        <span className="cr-badge">{proceso.opciones[m.opcion]}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-
-              <div className="cr-grid-cols">
-                <Card title="Financiar o cerrar">
-                  <div className="urna-form">
-                    <Input label="Aporte al presupuesto (ETH)" value={aporte} inputMode="decimal" onChange={e => setAporte(e.target.value)} />
-                    <Button disabled={ocupado} onClick={() => void ejecutar('financiar', { idProceso: proceso.id, montoEth: aporte, actor: quienCierra }, `Proceso ${proceso.id} financiado con ${aporte} ETH`)}>
-                      Financiar proceso {proceso.id}
-                    </Button>
-                    {quien('quien-cierra', quienCierra, setQuienCierra)}
-                    <Button disabled={ocupado} onClick={() => void ejecutar('cerrar', { idProceso: proceso.id, actor: quienCierra }, `Proceso ${proceso.id} cerrado`)}>
-                      Cerrar proceso {proceso.id}
-                    </Button>
-                  </div>
-                </Card>
-                <Card title="Crear otro proceso">
-                  <form className="urna-form" onSubmit={e => void crear(e)}>
-                    <Input label="Título" value={titulo} maxLength={80} required onChange={e => setTitulo(e.target.value)} />
-                    <Input label="Opciones separadas por comas (2 a 5)" value={opciones} required onChange={e => setOpciones(e.target.value)} />
-                    <Input label="Presupuesto en ETH" value={presupuesto} inputMode="decimal" required onChange={e => setPresupuesto(e.target.value)} />
-                    {quien('quien-crea', quienCrea, setQuienCrea)}
-                    <Button type="submit" icon="plus" disabled={ocupado}>
-                      Crear proceso
-                    </Button>
-                  </form>
-                </Card>
-              </div>
-
-              <div className="cr-grid-cols">
-                <Card title="Dentro de la cadena">
-                  <p className="body">{FICHA.dentro}</p>
-                  <p className="caption cr-muted urna-mono">Raíz del grupo {corto(estado.raiz, 10, 8)}</p>
-                  <p className="caption cr-muted urna-mono">Contrato {corto(estado.contrato)}</p>
-                </Card>
-                <Card title="Fuera de la cadena">
-                  <p className="body">{FICHA.fuera}</p>
-                  <ul className="urna-censo">
-                    {estado.censo.map(c => (
-                      <li key={c.indice} className="caption cr-muted">
-                        {c.nombre}
+                      <li key={m.marca}>
+                        <code title={m.marca}>{corto(m.marca, 14, 10)}</code>
+                        <span>{proceso.opciones[m.opcion]}</span>
                       </li>
                     ))}
                   </ul>
-                </Card>
-                <Card title="Límites">
-                  <p className="body">{FICHA.limite}</p>
-                  <p className="caption cr-muted">Esta práctica no es de conocimiento cero: quien administre las llaves del censo podría relacionar cada marca con una persona.</p>
-                </Card>
-              </div>
-            </>
-          )}
-        </main>
-      </div>
+                )}
+              </section>
 
-      <ConfirmDialog
-        open={confirmando}
-        title="¿Reiniciar la votación?"
-        confirmLabel="Reiniciar"
-        onConfirm={() => {
+              <section className="hoja">
+                <h2>Financiar o cerrar</h2>
+                <label className="campo" htmlFor="aporte">
+                  Aporte al presupuesto (ETH)
+                  <input id="aporte" inputMode="decimal" value={aporte} onChange={e => setAporte(e.target.value)} />
+                </label>
+                {quien('quien-cierra', quienCierra, setQuienCierra)}
+                <button className="boton" type="button" disabled={ocupado} onClick={() => void ejecutar('financiar', { idProceso: proceso.id, montoEth: aporte, actor: quienCierra }, `Proceso ${proceso.id} financiado con ${aporte} ETH`)}>
+                  Financiar proceso {proceso.id}
+                </button>
+                <button className="boton peligro" type="button" disabled={ocupado} onClick={() => void ejecutar('cerrar', { idProceso: proceso.id, actor: quienCierra }, `Proceso ${proceso.id} cerrado`)}>
+                  Cerrar proceso {proceso.id}
+                </button>
+              </section>
+
+              <form className="hoja" onSubmit={e => void crear(e)}>
+                <h2>Crear otro proceso</h2>
+                <label className="campo" htmlFor="titulo">
+                  Título
+                  <input id="titulo" value={titulo} maxLength={80} required onChange={e => setTitulo(e.target.value)} />
+                </label>
+                <label className="campo" htmlFor="opciones">
+                  Opciones separadas por comas (2 a 5)
+                  <input id="opciones" value={opciones} required onChange={e => setOpciones(e.target.value)} />
+                </label>
+                <label className="campo" htmlFor="presupuesto">
+                  Presupuesto en ETH
+                  <input id="presupuesto" inputMode="decimal" value={presupuesto} required onChange={e => setPresupuesto(e.target.value)} />
+                </label>
+                {quien('quien-crea', quienCrea, setQuienCrea)}
+                <button className="boton" type="submit" disabled={ocupado}>
+                  Crear proceso
+                </button>
+              </form>
+            </div>
+
+            <Bitacora registros={bitacora} />
+
+            <section className="acta" aria-label="Qué va dentro y fuera de la cadena">
+              <div>
+                <h3>Dentro de la cadena</h3>
+                <p>{FICHA.dentro}</p>
+                <code>Raíz del grupo {corto(estado.raiz, 10, 8)}</code>
+                <code>Contrato {corto(estado.contrato)}</code>
+              </div>
+              <div>
+                <h3>Fuera de la cadena</h3>
+                <p>{FICHA.fuera}</p>
+                <p>{estado.censo.map(c => c.nombre).join(', ')}</p>
+              </div>
+              <div>
+                <h3>Límite</h3>
+                <p>{FICHA.limite}</p>
+                <p>Esta práctica no es de conocimiento cero: quien administre las llaves del censo podría relacionar cada marca con una persona</p>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+
+      <Dialogo
+        abierto={confirmando}
+        titulo="¿Reiniciar la votación?"
+        confirmar="Reiniciar"
+        peligro
+        onConfirmar={() => {
           setConfirmando(false)
           setElegido(1)
           setOpcion(0)
           void reiniciar()
         }}
-        onCancel={() => setConfirmando(false)}
+        onCancelar={() => setConfirmando(false)}
       >
-        Se despliega un contrato nuevo, se generan llaves nuevas para el censo y se borran los votos.
-      </ConfirmDialog>
-    </Backdrop>
+        <p>Se despliega un contrato nuevo, se generan llaves nuevas para el censo y se borran los votos.</p>
+      </Dialogo>
+    </>
   )
 }

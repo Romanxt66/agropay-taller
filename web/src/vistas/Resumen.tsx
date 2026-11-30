@@ -3,6 +3,7 @@ import { api } from '../api'
 import { corto, eth } from '../format'
 import { Cabecera, ReiniciarCuentas, Resultado, salidaDeError, type Salida } from '../ui'
 import type { Contexto } from '../App'
+import { Guia } from '../comun/guia'
 
 export function Resumen({ estado, eventos, recargar }: Contexto) {
   const [monto, setMonto] = useState('2')
@@ -53,6 +54,15 @@ export function Resumen({ estado, eventos, recargar }: Contexto) {
         }
         texto="Fondos en custodia del contrato y saldos que los productores pueden retirar."
         acciones={<ReiniciarCuentas onSalida={setSalida} alTerminar={recargar} />}
+      />
+
+      <Guia
+        titulo="Del surco al pago"
+        pasos={[
+          { texto: 'Depositar la garantía', detalle: 'El comprador pone el dinero en custodia', hecho: eventos.some(e => e.tipo === 'GarantiaDepositada') },
+          { texto: 'Aprobar un lote', detalle: 'Ve a Lectura de lote y envía una medición conforme', hecho: lotesPagados > 0 },
+          { texto: 'Retirar el pago', detalle: 'El productor cobra desde la tabla', hecho: eventos.some(e => e.tipo === 'PagoRetirado') },
+        ]}
       />
 
       <div className="rejilla-3">

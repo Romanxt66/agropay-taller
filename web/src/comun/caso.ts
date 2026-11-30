@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ErrorApi } from '../api'
+import type { Registro } from './guia'
 
 export interface Actor {
   clave: string
@@ -30,6 +31,16 @@ export function useCaso<T>(caso: 'frio' | 'miel' | 'voto') {
   const [estado, setEstado] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [salida, setSalida] = useState<Salida | null>(null)
+  const [bitacora, setBitacora] = useState<Registro[]>([])
+  const contador = useRef(0)
+
+  /** Muestra el resultado y lo anota en la bitácora (las últimas doce llamadas). */
+  const anotar = useCallback((s: Salida) => {
+    setSalida(s)
+    contador.current += 1
+    const registro = { ...s, n: contador.current, hora: hora(new Date().toISOString()) }
+    setBitacora(b => [registro, ...b].slice(0, 12))
+  }, [])
   const [ocupado, setOcupado] = useState(false)
 
   const recargar = useCallback(async () => {
@@ -50,10 +61,10 @@ export function useCaso<T>(caso: 'frio' | 'miel' | 'voto') {
       setOcupado(true)
       try {
         const r = await api<R>(`/casos/${caso}/${accion}`, cuerpo)
-        setSalida({ ok: true, titulo, tx: r.txHash, ...alTerminar?.(r) })
+        anotar({ ok: true, titulo, tx: r.txHash, ...alTerminar?.(r) })
         return r
       } catch (e) {
-        setSalida({
+        anotar({
           ok: false,
           titulo,
           detalle: e instanceof Error ? e.message : 'No pudimos completar la acción.',
@@ -65,7 +76,7 @@ export function useCaso<T>(caso: 'frio' | 'miel' | 'voto') {
         setOcupado(false)
       }
     },
-    [caso, recargar],
+    [caso, recargar, anotar],
   )
 
   const reiniciar = useCallback(
@@ -73,7 +84,7 @@ export function useCaso<T>(caso: 'frio' | 'miel' | 'voto') {
     [ejecutar],
   )
 
-  return { estado, error, salida, ocupado, recargar, ejecutar, reiniciar }
+  return { estado, error, salida, bitacora, ocupado, recargar, ejecutar, reiniciar }
 }
 
 export const encabezadoSalida = (s: Salida) =>
