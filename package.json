@@ -26,7 +26,8 @@
     "cobertura:contrato": "hardhat coverage",
     "web": "node servidor/index.js",
     "web:compilar": "npm --prefix web ci && npm --prefix web run build",
-    "etapa:7": "hardhat test test/etapa-7.web.test.js"
+    "etapa:7": "hardhat test test/etapa-7.web.test.js",
+    "etapa:8": "hardhat test test/etapa-8.casos.test.js"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "5.0.0",

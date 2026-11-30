@@ -1,0 +1,36 @@
+/* Piezas de BUStra propias de la página de la miel: barra, ruta de pasos, sello y fichas. */
+html body { padding: 0; }
+.barra { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--e-1) var(--e-2); padding: var(--e-2) var(--borde-lado); background: var(--blanco); border-bottom: var(--trazo); }
+.menu-pildoras { display: flex; gap: var(--e-1); flex-wrap: wrap; }
+.menu-pildoras a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--tinta); padding: 8px 16px; border: var(--trazo); border-radius: var(--r-pill); background: var(--blanco); font-weight: 700; font-size: var(--f-s); transition: transform .25s var(--suave), background .3s; }
+.menu-pildoras a:hover { transform: translateY(-2px); }
+.menu-pildoras a[aria-current='page'] { background: var(--tinta); color: var(--papel); }
+.zona-trabajo.miel { padding-top: var(--e-3); }
+
+.ruta { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; padding: 0; }
+.ruta::before { content: ''; position: absolute; left: 16.6%; right: 16.6%; top: 18px; height: 6px; border-radius: var(--r-pill); background: var(--linea); }
+.ruta li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.ruta li > span { width: 42px; height: 42px; border-radius: 50%; border: var(--trazo); background: var(--blanco); display: grid; place-items: center; font: 800 var(--f-s) var(--t-titulo); z-index: 1; }
+.ruta li > b { font-size: var(--f-xs); color: var(--gris); }
+.ruta li.hecha > span { background: var(--verde); color: var(--blanco); }
+.ruta li.actual > span { background: var(--naranja); animation: latido 1.8s ease-in-out infinite; }
+.ruta li.actual > b, .ruta li.fallo > b { color: var(--tinta); }
+.ruta li.fallo > span { background: var(--naranja); }
+@keyframes latido { 50% { transform: scale(1.08); } }
+
+.lotes-fila { align-items: stretch; }
+.filtros { display: flex; gap: var(--e-1); flex-wrap: wrap; }
+.filtros button { min-height: 44px; font: 800 var(--f-s) var(--t-texto); border: var(--trazo); border-radius: var(--r-pill); padding: 8px 16px; background: var(--blanco); }
+.filtros button:hover { background: var(--amarillo); }
+.filtros button[aria-pressed='true'] { background: var(--tinta); color: var(--blanco); }
+
+.certificado { position: relative; border-radius: var(--r-3); box-shadow: var(--sombra-3); }
+.certificado h2 { padding-right: 150px; }
+.sello { position: absolute; right: var(--e-2); top: var(--e-2); font: 800 var(--f-m) var(--t-titulo); background: var(--si); border: var(--trazo); border-radius: var(--r-1); padding: 6px 10px; transform: rotate(6deg); box-shadow: var(--sombra-1); animation: sello .8s cubic-bezier(.2, .8, .2, 1.4) both; }
+.sello.rechazado { background: var(--naranja); }
+@keyframes sello { from { transform: scale(0) rotate(-30deg); } }
+.informe { overflow-x: auto; background: var(--papel); border: 2px dashed var(--tinta); border-radius: var(--r-1); padding: var(--e-2); font: 700 var(--f-s) / 1.5 var(--t-codigo); }
+.paso-ficha { border: var(--trazo); border-radius: var(--r-3); box-shadow: var(--sombra-2); padding: var(--e-3); }
+.paso-ficha h3 { font: 800 var(--f-l) var(--t-titulo); margin-bottom: var(--e-1); }
+@media (max-width: 700px) { .ruta li > b { font-size: 11px; } .certificado h2 { padding-right: 0; margin-top: var(--e-4); } }
+@media (prefers-reduced-motion: reduce) { .sello, .ruta li.actual > span { animation: none; } }

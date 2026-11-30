@@ -34,6 +34,9 @@ body { padding-left: 236px; }
 .riel-pie { margin-top: auto; display: grid; gap: 6px; padding: 14px; border-top: 1.5px dashed var(--linea); }
 .riel-pie .meta { font-size: var(--f-xs); }
 
+.volver { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; margin: calc(-1 * var(--e-2)) 0 calc(-1 * var(--e-1)); padding: 0 14px; font: 800 var(--f-s) var(--t-texto); color: var(--naranja-texto); text-decoration: none; }
+.volver:hover { text-decoration: underline; }
+
 /* ---- Estructura de página ---- */
 .zona-trabajo { max-width: 1120px; margin: 0 auto; padding: var(--e-4) var(--borde-lado) var(--e-5); display: grid; gap: var(--e-3); }
 .zona-trabajo > * { animation: subir .3s var(--suave) both; }
@@ -159,6 +162,7 @@ body { padding-left: 236px; }
   .riel { position: static; width: auto; display: block; padding: 0; border: 0; background: none; }
   .riel .logo { position: fixed; z-index: 20; top: 0; left: 0; right: 0; padding: var(--e-2) var(--borde-lado); background: var(--papel); box-shadow: 0 2px 0 var(--tinta); }
   .riel-pie { display: none; }
+  .riel .volver { position: fixed; z-index: 21; top: 10px; right: var(--borde-lado); margin: 0; padding: 0 4px; }
   .riel-nav { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; flex-direction: row; gap: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--blanco); border-top: var(--trazo); }
   .riel-nav a { flex: 1; flex-direction: column; gap: 4px; min-height: 52px; padding: 6px 2px; font-size: 11px; text-align: center; white-space: normal; line-height: 1.15; }
   .riel-nav a:hover { background: none; }

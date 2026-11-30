@@ -6,6 +6,7 @@ const { LIMITES } = require('../src/reglas');
 const { firmarLectura, crearVerificador, procesarLectura } = require('../src/oraculo');
 const { sincronizar, reconstruir } = require('../src/indexador');
 const { RepositorioMemoria } = require('../src/repositorio-memoria');
+const { crearCasos } = require('./casos');
 
 const NUM_CUENTAS = 10;
 const BASE_CUENTAS = ['Depositante', 'Cuenta 2', 'Productor 1', 'Productor 2', 'Productor 3', 'Cuenta 6', 'Cuenta 7', 'Cuenta 8', 'Cuenta 9', 'Cuenta 10'];
@@ -81,6 +82,10 @@ async function crearServicio({ ethers }) {
     practicas = [];
   }
   await desplegar(1);
+
+  // Los otros tres casos usan cuentas propias (11 a 19): no alteran las 10 cuentas de AgroPay
+  const casos = crearCasos({ ethers, cuentas: todos.slice(NUM_CUENTAS, NUM_CUENTAS + 9), fabrica, ErrorServicio });
+  await casos.desplegarTodo();
 
   const cuentaDe = indice => {
     if (!Number.isInteger(indice) || indice < 0 || indice >= NUM_CUENTAS) {
@@ -303,6 +308,7 @@ async function crearServicio({ ethers }) {
     await ethers.provider.send('hardhat_reset', []);
     contadorPractica = 0;
     await desplegar(1);
+    await casos.desplegarTodo();
     return { contrato: await contrato.getAddress(), oraculoIndice };
   });
 
@@ -361,7 +367,12 @@ async function crearServicio({ ethers }) {
     };
   });
 
+  const estadoCaso = caso => enCola(() => casos.estado(caso));
+  const accionCaso = (caso, accion, cuerpo) => protegido(() => casos.ejecutar(caso, accion, cuerpo));
+  const reiniciarCaso = caso => protegido(() => casos.reiniciar(caso));
+
   return {
+    estadoCaso, accionCaso, reiniciarCaso,
     leerEstado, eventos, consultar, depositar, autorizarDirecto, enviarLectura, retirar,
     reconstruirProyeccion, reiniciar, reiniciarCuentas, practicaReceptor, practicaAtacante, ErrorServicio,
   };

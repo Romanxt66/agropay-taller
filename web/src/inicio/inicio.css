@@ -1,0 +1,15 @@
+html body { padding: 0; }
+.inicio { max-width: 1120px; margin: 0 auto; padding: var(--e-3) var(--borde-lado) var(--e-4); display: grid; gap: var(--e-4); }
+.inicio header { display: grid; gap: var(--e-2); justify-items: start; }
+.inicio h1 { font: 800 clamp(32px, 5.5vw, 64px) / 1.02 var(--t-titulo); letter-spacing: -.05em; max-width: 18ch; text-wrap: balance; }
+.inicio header p { max-width: 52ch; color: var(--gris); }
+.casos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-3); }
+.casos .tarjeta { grid-template-rows: auto 1fr auto; padding: 0; overflow: hidden; }
+.franja-color { display: flex; align-items: center; justify-content: space-between; gap: var(--e-1); flex-wrap: wrap; padding: var(--e-2) var(--e-3); border-bottom: var(--trazo); }
+.franja-color h2 { font: 800 var(--f-xl) / 1.15 var(--t-titulo); letter-spacing: -.03em; }
+.casos dl { display: grid; gap: 2px; padding: 0 var(--e-3); align-content: start; }
+.casos dt { font: 800 var(--f-xs) var(--t-texto); text-transform: uppercase; letter-spacing: .06em; color: var(--gris); margin-top: var(--e-1); }
+.casos dd { margin: 0; }
+.casos .btn { justify-self: start; margin: 0 var(--e-3) var(--e-3); }
+.pie { text-align: center; }
+@media (max-width: 900px) { .casos { grid-template-columns: 1fr; } }

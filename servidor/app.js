@@ -79,11 +79,16 @@ function crearApp(servicio, { carpetaWeb, limitePorMinuto = 300, limiteReinicios
   // Reiniciar redespliega el contrato: tiene su propio límite, más estricto
   api.post('/reiniciar', limitador(limiteReinicios), asincrono(async (req, res) => res.status(201).json(await servicio.reiniciar(req.body ?? {}))));
   api.post('/reiniciar-cuentas', limitador(limiteReinicios), asincrono(async (_req, res) => res.status(201).json(await servicio.reiniciarCuentas())));
+  // Los tres casos: cadena de frío, miel y votación
+  api.get('/casos/:caso', asincrono(async (req, res) => res.json(await servicio.estadoCaso(req.params.caso))));
+  api.post('/casos/:caso/reiniciar', limitador(limiteReinicios), asincrono(async (req, res) => res.status(201).json(await servicio.reiniciarCaso(req.params.caso))));
+  api.post('/casos/:caso/:accion', asincrono(async (req, res) => res.status(201).json(await servicio.accionCaso(req.params.caso, req.params.accion, req.body ?? {}))));
   api.use((_req, _res, next) => next(new ErrorServicio(404, 'No encontrado.')));
   app.use('/api', api);
 
   if (carpetaWeb && fs.existsSync(carpetaWeb)) {
-    app.use(express.static(carpetaWeb, { index: false, maxAge: '1h' }));
+    // Cada caso es una página propia (/frio/, /miel/, /votacion/, /agropay/) con su estilo
+    app.use(express.static(carpetaWeb, { maxAge: '1h', setHeaders: (res, ruta) => ruta.endsWith('.html') && res.set('Cache-Control', 'no-cache') }));
     app.get('*', (_req, res) => res.sendFile(path.join(carpetaWeb, 'index.html')));
   }
 

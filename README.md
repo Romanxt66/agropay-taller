@@ -1,9 +1,21 @@
-# AgroPay: taller de dinero programable
+# Cadena Clara: taller de dinero programable
 
-Taller con un contrato de garantía (`GarantiaAgroPay`), un oráculo que firma lecturas, un indexador de eventos y
-una proyección en tres capas. Esta versión añade una **web** para recorrer el flujo completo.
+Cuatro casos con contratos inteligentes sobre una red local de práctica. Cada página usa un estilo distinto.
 
-## La web
+| Página | Contrato | Estilo |
+|---|---|---|
+| `/` | Portada con la ficha de cada caso | BUStra |
+| `/frio/` | `CadenaFrio`: lecturas firmadas por la sonda; fuera de 2 a 8 °C el lote queda en cuarentena | unslop |
+| `/miel/` | `CertificadoMiel`: humedad, HMF y delta de carbono; certificado y huella del informe | BUStra |
+| `/votacion/` | `Votacion`: prueba de pertenencia (Merkle y firma), un voto por identidad y proceso | Cristal |
+| `/agropay/` | `GarantiaAgroPay`: garantía y pago a productores (taller original) | BUStra |
+
+**Límites que importan:** la cadena de frío no prueba que la sonda estuviera bien ubicada; los umbrales de la miel
+no certifican un alimento; la votación **no es de conocimiento cero** (quien administre las llaves del censo puede
+relacionar marcas con personas) y no resuelve la coerción. Las llaves de actores y votantes viven en el servidor
+porque es una demostración.
+
+## La web de AgroPay
 
 - **Resumen:** garantía disponible, saldos pendientes, depósito de garantía y retiros, y un botón para reiniciar todas las cuentas (las 10 vuelven a 10.000 ETH y se despliega un contrato nuevo).
 - **Lectura de lote:** el oráculo firma una lectura de temperatura y acidez, el servicio verifica firma y
@@ -35,7 +47,8 @@ Para desarrollar el frontend con recarga: `npm run web` en una terminal y `cd we
 
 ```bash
 npm test          # todas las etapas del taller, incluida la etapa 7 (API de la web)
-npm run etapa:7   # solo la API de la web
+npm run etapa:7   # solo la API de AgroPay
+npm run etapa:8   # los tres casos nuevos
 ```
 
 ## Variables de entorno

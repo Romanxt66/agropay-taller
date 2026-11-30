@@ -66,6 +66,9 @@ export function App() {
         <a className="logo" href="#/" aria-label="AgroPay, ir al resumen">
           Agro<em>Pay</em>
         </a>
+        <a className="volver" href="/">
+          ← Todos los casos
+        </a>
         <nav className="riel-nav" aria-label="Principal">
           {RUTAS.map(({ id, largo, corto: cortoNombre, Icono }) => (
             <a key={id} href={`#/${id}`} aria-current={vista === id ? 'page' : undefined}>
